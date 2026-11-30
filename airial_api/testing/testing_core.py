@@ -92,6 +92,24 @@ class APITester:
 
         gc.collect()
 
+    @pytest.fixture(scope="function", autouse=True)
+    def isolate_spice_mock(self, app: Flask) -> Generator[None]:
+        """Resets the mock SpiceDB client to its default permissive state after each test.
+
+        Args:
+            app (Flask): Session-scoped Flask application fixture.
+
+        Yields:
+            None: Test execution context with isolated SpiceDB mock state.
+        """
+        yield
+        from app.extensions import base
+
+        if hasattr(base, "_spice_client") and hasattr(
+            base._spice_client, "allow_all"
+        ):
+            base._spice_client.allow_all()
+
     _AUTH_CACHE: ClassVar[dict[str, Any]] = {}
 
     @pytest.fixture

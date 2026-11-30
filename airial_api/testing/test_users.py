@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from authzed.api.v1 import CheckPermissionResponse
 from flask import Flask
 from flask.testing import FlaskClient
 from testing_core import APITester
@@ -216,16 +215,7 @@ class TestUsers(APITester):
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        mock_perm_res = type(
-            "PermRes",
-            (),
-            {
-                "permissionship": (
-                    CheckPermissionResponse.PERMISSIONSHIP_NO_PERMISSION
-                )
-            },
-        )()
-        with patch.object(base, "check_permission", return_value=mock_perm_res):
+        with base._spice_client.denied():
             response = auth_client.patch(
                 f"{USERS_URL}/set-active-organization",
                 json={"org_id": ORG_UUID},
