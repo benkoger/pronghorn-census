@@ -54,7 +54,7 @@ PostgreSQL whenever it is missing. The survey map and the abundance terms are sp
   does not rescale what is posted.
 - `next-unit` reports the regressor's expected count of the tile, from the same
   generation's counts the draft threshold comes from, and the number of the detector's
-  boxes at or above that threshold. The view shows both. They differ on a tile: the
+  boxes at or above that threshold. The view shows the expected count. The two differ on a tile: the
   boxes are the survey's highest-scoring ones, which match the expected counts only in
   total.
 - The verifier's header shows the source image's size and, when its camera record is

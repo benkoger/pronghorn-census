@@ -104,14 +104,13 @@ function onActiveCrop(item: VerifierItem) {
   activeTile.value = (item.rawItem as ReviewedArea) ?? null;
 }
 
-// The regressor's expected count of the tile, and how many of the detector's boxes were drafted
-// on it. A small expected count reads <0.01, not 0.00, which would say the tile is empty.
+// The regressor's expected count of the tile. A small one reads <0.01, not 0.00, which would say
+// the tile is empty.
 const expectedText = computed(() => {
   const tile = activeTile.value;
-  if (!tile || tile.expected_count === undefined || tile.n_boxes === undefined) return "";
+  if (!tile || tile.expected_count === undefined) return "";
   const expected = tile.expected_count < 0.01 ? "<0.01" : tile.expected_count.toFixed(2);
-  const boxes = `${tile.n_boxes || "No"} box${tile.n_boxes === 1 ? "" : "es"}`;
-  return `${expected} animals expected in this tile. ${boxes} suggested.`;
+  return `${expected} animals expected in this tile.`;
 });
 
 // The score the drafted boxes cleared, as the API reports it with each tile
