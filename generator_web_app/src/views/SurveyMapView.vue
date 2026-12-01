@@ -70,6 +70,14 @@ const KINDS = {
   estimated: { label: "Estimated", color: "#fd7e14" },
 };
 
+// Before any review the detector's boxes stand in for the regressor's expected total, which
+// is not an estimate and is not called one
+const beforeReview = computed(() => detections.value?.basis === "expected");
+
+function kindLabel(kind: MapDetection["kind"]): string {
+  return kind === "estimated" && beforeReview.value ? "Expected" : KINDS[kind].label;
+}
+
 // A circle has an area proportional to its animals after the overlap weights: one animal
 // is drawn at RADIUS_PX, n at RADIUS_PX * sqrt(n), between MIN_RADIUS_PX and MAX_RADIUS_PX.
 const RADIUS_PX = 4;
@@ -237,12 +245,12 @@ function sightingLabel(sighting: Sighting): string {
   const seen = { annotated: 0, estimated: 0 };
   for (const tile of sighting.tiles) seen[tile.kind] += tile.detections.length;
   if (sighting.tiles.length === 1 && animals === seen[sighting.kind]) {
-    const kind = KINDS[sighting.kind].label.toLowerCase();
+    const kind = kindLabel(sighting.kind).toLowerCase();
     return `${plural(animals, `${kind} animal`, `${kind} animals`)} on this tile`;
   }
   const kinds = (["annotated", "estimated"] as const)
     .filter((kind) => seen[kind] > 0)
-    .map((kind) => `${seen[kind]} ${kind}`)
+    .map((kind) => `${seen[kind]} ${kindLabel(kind).toLowerCase()}`)
     .join(", ");
   const images = new Set(sighting.tiles.map((tile) => tile.image_id)).size;
   return `${plural(animals, "animal", "animals")} after overlap: ${kinds}, in ${plural(images, "image", "images")}`;
@@ -340,7 +348,7 @@ async function loadEstimatedCrops(shown: MapDetection[], holders: HTMLElement[])
               [[top_left.x, top_left.y, bottom_right.x, bottom_right.y]],
               KINDS.estimated.color,
               150,
-              "Estimated detection",
+              `${kindLabel("estimated")} detection`,
             ),
           );
         } catch (err) {
@@ -469,7 +477,7 @@ function footprintPopup(p: FootprintProperties): HTMLElement {
       "small text-secondary mb-2",
       onImage.length === 0
         ? "No detection"
-        : `${counts.annotated} annotated, ${counts.estimated} estimated`,
+        : `${counts.annotated} annotated, ${counts.estimated} ${kindLabel("estimated").toLowerCase()}`,
     ),
   );
 
@@ -791,14 +799,20 @@ onBeforeUnmount(() => {
               <span class="font-monospace text-secondary">{{ detections.annotated.toLocaleString() }}</span>
             </div>
             <div class="d-flex justify-content-between">
-              <span><span :style="{ color: KINDS.estimated.color }">●</span> Estimated</span>
+              <span><span :style="{ color: KINDS.estimated.color }">●</span> {{ kindLabel("estimated") }}</span>
               <span class="font-monospace text-secondary">{{ detections.estimated.toLocaleString() }}</span>
             </div>
             <div v-if="detections.unplaced > 0" class="d-flex justify-content-between">
-              <span>Estimated, no box left to show</span>
+              <span>{{ kindLabel("estimated") }}, no box left to show</span>
               <span class="font-monospace text-secondary">{{ detections.unplaced.toLocaleString() }}</span>
             </div>
-            <div class="text-secondary">
+            <div v-if="beforeReview" class="text-secondary">
+              Nothing has been reviewed yet. These are the detector's boxes scoring at least
+              {{ decimal(detections.threshold, 3) }}, standing in for the animals the sampling
+              proposal expects, before correcting for image overlap. The first reviewed tile
+              replaces them with the running estimate.
+            </div>
+            <div v-else class="text-secondary">
               Estimated detections are the detector's boxes scoring above
               {{ decimal(detections.threshold, 3) }}, on tiles not reviewed yet.
             </div>

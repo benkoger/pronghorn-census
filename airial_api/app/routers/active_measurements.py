@@ -120,6 +120,76 @@ def get_next_unit(query: ActiveMeasurementQuery):
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 
+@activeMeasBp.get("/upcoming-unit")
+@login_required
+@permission_required("access")
+@validate()
+def get_upcoming_unit(query: ActiveMeasurementQuery):
+    """Prepare the crop of the unit after the one being reviewed.
+
+    Called while a unit is reviewed, so the next one opens without waiting
+    for its crop. Nothing is served: no unit is recorded and no box is
+    drafted until `next-unit` serves it.
+
+    Args:
+        query: The survey whose active measurement is being reviewed.
+
+    Returns:
+        Tuple containing the serialized reviewed area and HTTP status 200, or
+        an empty string and 204 when no further unit is known.
+
+    Raises:
+        MeasurementBlocked: The unit's source image is not in the bucket.
+        ImageReadError: The source image could not be decoded.
+
+    ---
+    parameters:
+      - name: survey_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Survey whose active measurement is being reviewed.
+    responses:
+      200:
+        description: The reviewed area served next, its crop in the bucket.
+      204:
+        description: >
+          No further unit is known. The measurement is finished or about to
+          be, has no proposal, or is waiting for a refit.
+      401:
+        description: Unauthorized.
+      404:
+        description: Survey or active measurement not found.
+      409:
+        description: The unit's source image is not in the bucket.
+      500:
+        description: Database, storage or image error.
+    """
+    survey = base.get(Survey, query.survey_id)
+    survey_ids = Keyring(survey.survey_id, survey.uuid)
+
+    measurement = base.execute(activemeasurement.get_recent_measurement, survey_ids)
+    if measurement.final_count is not None:
+        return "", 204
+
+    reviewed_area_id = base.execute(
+        activemeasurement.upcoming_unit,
+        measurement,
+        proposal_store.load(measurement),
+    )
+    if reviewed_area_id is None:
+        return "", 204
+
+    reviewed_area = base.get(ReviewedArea, reviewed_area_id)
+    tile_crops.ensure_crop(reviewed_area)
+    return reviewed_area.serialize(), 200
+
+
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
 @activeMeasBp.get("/estimate")
 @login_required
 @permission_required("access")

@@ -410,6 +410,40 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert est["figures_from"] >= 100
         assert est["show_fraction"] == am.SHOW_FRACTION
 
+    def test_upcoming_unit(self, auth_client, measurement, tiles, proposal, source_image):
+        """The upcoming unit's crop is cut ahead, without the unit being served."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        am_units = f"{AM}/{measurement['uuid']}/am-units"
+        unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+
+        res = auth_client.get(f"{AM}/upcoming-unit", query_string=survey)
+        assert res.status_code == 200
+        upcoming = res.get_json()
+        ReviewedArea.Response.model_validate(upcoming)
+        assert upcoming["reviewed_area_id"] != unit["reviewed_area_id"]
+        self.s3.head_object(Bucket=self.bucket_name, Key=upcoming["ra_key"])
+
+        # nothing is recorded or drafted, and the unit on screen is still the one served
+        assert len(auth_client.get(am_units).get_json()) == 1
+        drafts = auth_client.get(f"/api/v1/reviewed-area/{upcoming['uuid']}/annotations")
+        assert not drafts.get_json()
+        again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert again["reviewed_area_id"] == unit["reviewed_area_id"]
+
+        # once that is reviewed, the prepared unit is served, drafted as usual
+        auth_client.patch(f"/api/v1/reviewed-area/{unit['uuid']}/set-reviewed")
+        served = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert served["reviewed_area_id"] == upcoming["reviewed_area_id"]
+        drafts = auth_client.get(f"/api/v1/reviewed-area/{served['uuid']}/annotations")
+        assert len(drafts.get_json() or []) == served["n_boxes"]
+
+    def test_upcoming_unit_before_proposal(self, auth_client, measurement):
+        """No unit is known before a proposal is posted."""
+        res = auth_client.get(
+            f"{AM}/upcoming-unit", query_string={"survey_id": SURVEY["uuid"]}
+        )
+        assert res.status_code == 204
+
     def test_estimate_area_from_terms(
         self, app, auth_client, measurement, tiles, proposal, source_image
     ):

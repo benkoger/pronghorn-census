@@ -11,6 +11,8 @@
 #   get_recent_measurement(survey)    -> the survey's current measurement
 #   get_preparation(survey)           -> what has been prepared so far
 #   next_unit(measurement, state, ...)     -> Keyring of the next reviewed area
+#   upcoming_unit(measurement, state)      -> id of the reviewed area after it;
+#                                        records nothing
 #   live_estimate(measurement, state, ...) -> running count and interval so far
 #   create_tiles(survey)              -> the tiles, as reviewed areas of type
 #                                        'active measurement'
@@ -666,6 +668,40 @@ def _estimator(
         log,
         seed=measurement.random_seed,
     )
+
+
+def upcoming_unit(
+    cursor: Cursor[Any],
+    db: "Database",
+    measurement: ActiveMeasurement,
+    state: MeasurementState | None,
+) -> int | None:
+    """Returns the reviewed_area_id of the first unit not served yet.
+
+    A read of the serving order: no unit is recorded and nothing is drafted,
+    so looking ahead leaves the sample as it was.
+
+    Returns:
+        The reviewed_area_id, or None when no further unit is known: the
+        measurement is finished or about to be, has no proposal, or is
+        waiting for a refit.
+    """
+    if state is None or measurement.final_count is not None:
+        return None
+
+    cursor.row_factory = tuple_row
+    cursor.execute(
+        sql.SQL("""
+            SELECT COUNT(*) FROM core.am_units
+            WHERE active_measurement_id = %(id)s;
+        """),
+        {"id": measurement.active_measurement_id},
+    )
+    n_served = cursor.fetchone()[0]
+
+    if _exhausted(state, n_served) or n_served >= len(state.order):
+        return None
+    return state.order[n_served]
 
 
 def _target_fraction(measurement: ActiveMeasurement) -> float | None:
