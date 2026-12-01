@@ -374,30 +374,6 @@ class TestSurveyMaps(MeasurementFixtures):
         assert res.status_code == 200
         assert res.get_json() == {"crops": []}
 
-    def test_image_crops_refuse(self, monkeypatch):
-        """Verify undecodable and unencodable tiles are refused."""
-        tile = SimpleNamespace(reviewed_area_id=1, name="r1c1", area_tx=0, area_ty=0)
-        boxes = {1: [[0, 0, 10, 10]]}
-        monkeypatch.setattr(overlays, "_tile", lambda tile: b"not an image")
-        with pytest.raises(ValueError):
-            overlays.annotated_crops([tile], boxes)
-        monkeypatch.setattr(overlays.cv2, "imencode", lambda *args, **kwargs: (False, None))
-        monkeypatch.setattr(overlays, "_tile", lambda tile: _jpeg((64, 64)))
-        with pytest.raises(ValueError):
-            overlays.annotated_crops([tile], boxes)
-
-    def test_render_refuses(self, monkeypatch):
-        """Verify the overlay refuses undecodable and unencodable images."""
-        gcps, bbox = _gcps(), BBOX
-        with pytest.raises(ValueError):
-            overlays.render(b"not an image", gcps, bbox)
-
-        buf = io.BytesIO()
-        PILImage.new("RGB", (64, 48), color="olive").save(buf, format="JPEG")
-        monkeypatch.setattr(overlays.cv2, "imencode", lambda *args: (False, None))
-        with pytest.raises(ValueError):
-            overlays.render(buf.getvalue(), gcps, bbox)
-
     # -------------------------------------------------------------------------
     # 4. Survey terms and the abundance
     # -------------------------------------------------------------------------
@@ -558,9 +534,33 @@ class TestSurveyMaps(MeasurementFixtures):
             # The placeholder survey has no images.
             assert base.execute(abundance.get_transect_areas, 0) == ([], [], 0.0)
 
-    # -------------------------------------------------------------------------
-    # 5. Module functions
-    # -------------------------------------------------------------------------
+
+class TestSurveyMapUnits:
+    """Pure unit tests for survey map and overlay helpers without DB/Flask fixtures."""
+
+    def test_image_crops_refuse(self, monkeypatch):
+        """Verify undecodable and unencodable tiles are refused."""
+        tile = SimpleNamespace(reviewed_area_id=1, name="r1c1", area_tx=0, area_ty=0)
+        boxes = {1: [[0, 0, 10, 10]]}
+        monkeypatch.setattr(overlays, "_tile", lambda tile: b"not an image")
+        with pytest.raises(ValueError):
+            overlays.annotated_crops([tile], boxes)
+        monkeypatch.setattr(overlays.cv2, "imencode", lambda *args, **kwargs: (False, None))
+        monkeypatch.setattr(overlays, "_tile", lambda tile: _jpeg((64, 64)))
+        with pytest.raises(ValueError):
+            overlays.annotated_crops([tile], boxes)
+
+    def test_render_refuses(self, monkeypatch):
+        """Verify the overlay refuses undecodable and unencodable images."""
+        gcps, bbox = _gcps(), BBOX
+        with pytest.raises(ValueError):
+            overlays.render(b"not an image", gcps, bbox)
+
+        buf = io.BytesIO()
+        PILImage.new("RGB", (64, 48), color="olive").save(buf, format="JPEG")
+        monkeypatch.setattr(overlays.cv2, "imencode", lambda *args: (False, None))
+        with pytest.raises(ValueError):
+            overlays.render(buf.getvalue(), gcps, bbox)
 
     def test_place_estimated(self):
         """Verify estimated boxes are placed by expected count, then by score."""

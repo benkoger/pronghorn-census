@@ -123,7 +123,7 @@ include = ["app*", "database*"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "-ra -q -n auto --dist loadfile"
+addopts = "-ra -q -n auto --maxprocesses=4 --dist worksteal"
 testpaths = ["testing"]
 pythonpath = ["."]
 
@@ -131,6 +131,7 @@ pythonpath = ["."]
 env_files = [".env.test"]
 
 [tool.coverage.run]
+core = "sysmon"
 plugins = []
 # Exclude third-party dynamic C extensions from tracing
 omit = [

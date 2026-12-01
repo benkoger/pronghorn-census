@@ -63,7 +63,7 @@ def database_pool() -> Generator[None]:
     from app.extensions import base
 
     base._spice_client = MockSpiceClient()
-    base.create_pool()
+    base.create_pool(min_size=1, max_size=1)
 
     yield
 
@@ -72,23 +72,27 @@ def database_pool() -> Generator[None]:
 
 @pytest.fixture(scope="function", autouse=True)
 def reset_worker_spice_client(database_pool: None) -> Generator[None]:
-    """Ensures MockSpiceClient is freshly instantiated and permissive before and after each test.
+    """Ensures MockSpiceClient is freshly reset and permissive before and after each test.
 
-    Replaces the worker's SpiceDB client with a brand-new permissive instance
-    so that negative-permission tests cannot leak state or sticky denial flags.
+    Resets the worker's SpiceDB client state so that negative-permission tests
+    cannot leak state or sticky denial flags across tests.
 
     Yields:
         None: Test execution context with an isolated, clean MockSpiceClient.
     """
     from app.extensions import base
 
-    fresh_client = MockSpiceClient()
-    base._spice_client = fresh_client
+    if isinstance(base._spice_client, MockSpiceClient):
+        base._spice_client.reset()
+    else:
+        base._spice_client = MockSpiceClient()
     try:
         yield
     finally:
-        clean_client = MockSpiceClient()
-        base._spice_client = clean_client
+        if isinstance(base._spice_client, MockSpiceClient):
+            base._spice_client.reset()
+        else:
+            base._spice_client = MockSpiceClient()
 
 
 @pytest.fixture(scope="session")
@@ -134,6 +138,19 @@ def shared_app(database_pool: None) -> Generator[Flask]:
             s3_client: Any = app_instance.s3
             bucket_name = app_instance.config.get("BUCKET_NAME", "airial-bucket")
             s3_client.create_bucket(Bucket=bucket_name)
+
+            app_instance._s3_dirty = False  # type: ignore[attr-defined]
+            for op in (
+                "PutObject",
+                "CreateMultipartUpload",
+                "UploadPart",
+                "CompleteMultipartUpload",
+                "CopyObject",
+            ):
+                s3_client.meta.events.register(
+                    f"before-call.s3.{op}",
+                    lambda **kwargs: setattr(app_instance, "_s3_dirty", True),
+                )
 
         yield app_instance
 

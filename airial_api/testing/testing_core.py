@@ -53,13 +53,17 @@ class APITester:
         self.bucket_name = shared_app.config.get("BUCKET_NAME", "airial-bucket")
         yield shared_app
 
+    _GC_INTERVAL: ClassVar[int] = 25
+    _test_counter: ClassVar[int] = 0
+
     @pytest.fixture(scope="function", autouse=True)
     def isolate_s3_and_gc(self, app: Flask) -> Generator[None]:
-        """Bind mocked S3 helpers and purge test artifacts after each test.
+        """Bind mocked S3 helpers and purge test artifacts after S3-mutating tests.
 
         Clears any objects or multipart uploads written to the session-scoped
-        mocked S3 bucket and runs garbage collection so large image/NumPy buffers
-        are released promptly on low-memory hosts.
+        mocked S3 bucket when S3 write operations were invoked, and triggers
+        garbage collection after S3-heavy tests or periodically so large
+        image/NumPy buffers are released promptly on low-memory hosts.
 
         Args:
             app (Flask): Session-scoped Flask application fixture.
@@ -71,26 +75,34 @@ class APITester:
         bucket_name = app.config.get("BUCKET_NAME", "airial-bucket")
         self.s3 = s3_client
         self.bucket_name = bucket_name
+        cast(Any, app)._s3_dirty = False
 
-        yield
+        try:
+            yield
+        finally:
+            APITester._test_counter += 1
+            dirty = getattr(app, "_s3_dirty", True)
+            if dirty:
+                listed = s3_client.list_objects_v2(Bucket=bucket_name)
+                contents = listed.get("Contents") or []
+                if contents:
+                    s3_client.delete_objects(
+                        Bucket=bucket_name,
+                        Delete={"Objects": [{"Key": obj["Key"]} for obj in contents]},
+                    )
 
-        listed = s3_client.list_objects_v2(Bucket=bucket_name)
-        contents = listed.get("Contents") or []
-        if contents:
-            s3_client.delete_objects(
-                Bucket=bucket_name,
-                Delete={"Objects": [{"Key": obj["Key"]} for obj in contents]},
-            )
+                uploads = s3_client.list_multipart_uploads(Bucket=bucket_name)
+                for upload in uploads.get("Uploads") or []:
+                    s3_client.abort_multipart_upload(
+                        Bucket=bucket_name,
+                        Key=upload["Key"],
+                        UploadId=upload["UploadId"],
+                    )
 
-        uploads = s3_client.list_multipart_uploads(Bucket=bucket_name)
-        for upload in uploads.get("Uploads") or []:
-            s3_client.abort_multipart_upload(
-                Bucket=bucket_name,
-                Key=upload["Key"],
-                UploadId=upload["UploadId"],
-            )
-
-        gc.collect()
+                cast(Any, app)._s3_dirty = False
+                gc.collect()
+            elif APITester._test_counter % self._GC_INTERVAL == 0:
+                gc.collect()
 
     _AUTH_CACHE: ClassVar[dict[str, Any]] = {}
 
