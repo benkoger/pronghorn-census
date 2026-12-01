@@ -99,12 +99,10 @@ test:api:
     key:
       prefix: ${CI_RUNNER_EXECUTABLE_ARCH}
       files:
-        - airial_api/pyproject.toml
         - airial_api/uv.lock
     paths:
       - airial_api/.venv/
       - .pg-client/
-    policy: pull
   before_script:
     - |
       if [ ! -x .pg-client/usr/lib/postgresql/17/bin/psql ]; then
