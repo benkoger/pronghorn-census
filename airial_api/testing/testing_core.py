@@ -4,7 +4,7 @@ import gc
 import io
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 from unittest.mock import patch
 
 import pytest
@@ -49,7 +49,7 @@ class APITester:
         Yields:
             Flask: The configured Flask application instance.
         """
-        self.s3 = shared_app.s3
+        self.s3 = cast(Any, shared_app).s3
         self.bucket_name = shared_app.config.get("BUCKET_NAME", "airial-bucket")
         yield shared_app
 
@@ -67,7 +67,7 @@ class APITester:
         Yields:
             None: Per-test execution context with isolated S3 state.
         """
-        s3_client: Any = app.s3
+        s3_client: Any = cast(Any, app).s3
         bucket_name = app.config.get("BUCKET_NAME", "airial-bucket")
         self.s3 = s3_client
         self.bucket_name = bucket_name
@@ -96,13 +96,27 @@ class APITester:
 
     @pytest.fixture
     def client(self, app: Flask) -> Generator[FlaskClient]:
-        """Provides an authenticated Flask test client.
+        """Provides an unauthenticated Flask test client.
 
         Args:
             app (Flask): The Flask application fixture.
 
         Yields:
             FlaskClient: The test client for issuing HTTP requests against the application.
+        """
+        with app.test_client() as client:
+            yield client
+
+    @pytest.fixture
+    def auth_client(self, client: FlaskClient, app: Flask) -> Generator[FlaskClient]:
+        """Provides an authenticated Flask test client session.
+
+        Args:
+            client (FlaskClient): The unauthenticated Flask test client fixture.
+            app (Flask): The Flask application fixture.
+
+        Yields:
+            FlaskClient: The authenticated test client carrying valid session state.
         """
         if not self._AUTH_CACHE:
             from app.extensions import base
@@ -121,22 +135,9 @@ class APITester:
                     }
                 )
 
-        with app.test_client() as client:
-            with client.session_transaction() as sess:
-                for k, v in self._AUTH_CACHE.items():
-                    sess[k] = v
-            yield client
-
-    @pytest.fixture
-    def auth_client(self, client: FlaskClient) -> Generator[FlaskClient]:
-        """Provides an authenticated Flask test client session.
-
-        Args:
-            client (FlaskClient): The test client fixture.
-
-        Yields:
-            FlaskClient: The authenticated test client carrying valid session state.
-        """
+        with client.session_transaction() as sess:
+            for k, v in self._AUTH_CACHE.items():
+                sess[k] = v
         yield client
 
     @pytest.fixture

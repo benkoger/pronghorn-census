@@ -1,5 +1,7 @@
 """Pytest configuration and session-wide fixtures for Airial API testing."""
 
+from __future__ import annotations
+
 import os
 from collections.abc import Generator
 from typing import Any
@@ -8,16 +10,11 @@ from unittest.mock import patch
 import fakeredis
 import pytest
 import redis
-from authzed.api.v1 import (
-    BulkCheckPermissionPair,
-    BulkCheckPermissionResponse,
-    BulkCheckPermissionResponseItem,
-    CheckPermissionResponse,
-    WriteRelationshipsResponse,
-)
 from dotenv import load_dotenv
 from flask import Flask
 from moto import mock_aws
+
+from testing.mock_spicedb import MockSpiceClient
 
 # Patch redis.from_url to in-memory fakeredis instances so Valkey is not needed
 _fake_server = fakeredis.FakeServer()
@@ -31,65 +28,6 @@ def _fake_from_url(url: str, **kwargs):
 
 
 redis.from_url = _fake_from_url
-
-
-class MockSpiceClient:
-    """Mock SpiceDB client providing in-memory authorized responses."""
-
-    def CheckPermission(self, request):
-        """Checks if a subject has permission on a resource.
-
-        Args:
-            request: CheckPermissionRequest containing subject and resource.
-
-        Returns:
-            CheckPermissionResponse with PERMISSIONSHIP_HAS_PERMISSION.
-        """
-        return CheckPermissionResponse(
-            permissionship=CheckPermissionResponse.PERMISSIONSHIP_HAS_PERMISSION
-        )
-
-    def BulkCheckPermission(self, request):
-        """Performs bulk permission checks for multiple resource-subject pairs.
-
-        Args:
-            request: BulkCheckPermissionRequest containing items to verify.
-
-        Returns:
-            BulkCheckPermissionResponse containing granted permissions for all items.
-        """
-        pairs = [
-            BulkCheckPermissionPair(
-                request=item,
-                item=BulkCheckPermissionResponseItem(
-                    permissionship=CheckPermissionResponse.PERMISSIONSHIP_HAS_PERMISSION
-                ),
-            )
-            for item in request.items
-        ]
-        return BulkCheckPermissionResponse(pairs=pairs)
-
-    def WriteRelationships(self, request):
-        """Simulates writing relationships to SpiceDB.
-
-        Args:
-            request: WriteRelationshipsRequest containing relationship updates.
-
-        Returns:
-            WriteRelationshipsResponse indicating success.
-        """
-        return WriteRelationshipsResponse()
-
-    def LookupResources(self, request):
-        """Simulates looking up resources accessible by a subject.
-
-        Args:
-            request: LookupResourcesRequest specifying permissions and subjects.
-
-        Returns:
-            list: Empty list of matching resource IDs.
-        """
-        return []
 
 
 # support running on runner or locally with .env.test
@@ -112,34 +50,56 @@ def global_env() -> bool:
     return True
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def database_pool() -> Generator[None]:
-    """Opens the database connection pool once for the session.
+    """Opens a dedicated database connection pool and Database instance for the test worker.
 
-    Opening and closing a pool for each test costs about a second; every test
-    rolls its transaction back, so they can share one.
+    Initializes the worker's Database instance and connection pool,
+    mirroring production worker isolation.
 
     Yields:
-        None: The session's tests, run on the open pool.
+        None: Test execution context with an open connection pool.
     """
-    # Imported here so the environment above is loaded before the app reads it.
     from app.extensions import base
 
     base._spice_client = MockSpiceClient()
     base.create_pool()
+
     yield
+
     base.close_pool()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def reset_worker_spice_client(database_pool: None) -> Generator[None]:
+    """Ensures MockSpiceClient is freshly instantiated and permissive before and after each test.
+
+    Replaces the worker's SpiceDB client with a brand-new permissive instance
+    so that negative-permission tests cannot leak state or sticky denial flags.
+
+    Yields:
+        None: Test execution context with an isolated, clean MockSpiceClient.
+    """
+    from app.extensions import base
+
+    fresh_client = MockSpiceClient()
+    base._spice_client = fresh_client
+    try:
+        yield
+    finally:
+        clean_client = MockSpiceClient()
+        base._spice_client = clean_client
 
 
 @pytest.fixture(scope="session")
 def shared_app(database_pool: None) -> Generator[Flask]:
     """Instantiates and configures a shared Flask application for the test session.
 
-    Creates the application once per worker session, pre-authenticates the test
-    user, initializes mock S3 buckets, and sets up session defaults.
+    Creates the application once per worker session, initializes mock S3
+    buckets, and sets up session defaults.
 
     Args:
-        database_pool: The session database connection pool fixture.
+        database_pool: The session database pool fixture.
 
     Yields:
         Flask: The configured Flask application instance.
@@ -175,7 +135,7 @@ def shared_app(database_pool: None) -> Generator[Flask]:
             bucket_name = app_instance.config.get("BUCKET_NAME", "airial-bucket")
             s3_client.create_bucket(Bucket=bucket_name)
 
-            yield app_instance
+        yield app_instance
 
 
 @pytest.fixture

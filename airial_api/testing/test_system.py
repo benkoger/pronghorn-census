@@ -48,9 +48,7 @@ class TestSystem(APITester):
         assert isinstance(data, dict)
         assert data["result"] is True
 
-    def test_check_bootstrapped_false_when_first_run(
-        self, client: FlaskClient
-    ) -> None:
+    def test_check_bootstrapped_false_when_first_run(self, client: FlaskClient) -> None:
         """Verify GET /bootstrapped returns false when first_run is true.
 
         Args:

@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="6" failures="12" skipped="0" tests="301" time="12.579" timestamp="2026-11-30T11:48:01.995555-07:00" hostname="framework"><testcase classname="testing.test_surveys.TestSurveys" name="test_get_endpoints_schema_success[/api/v1/surveys/f4c0b5e0-af30-46fa-a276-6169932b6a34-Response-False]" time="0.277" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_status_without_measurement" time="0.276" /><testcase classname="testing.test_images.TestImages" name="test_get_endpoints_schema_success[/api/v1/images/26be495e-3ec2-41c8-ba14-d0b65726bb67-Response-False]" time="0.276" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_footprints" time="0.286" /><testcase classname="testing.test_images.TestImages" name="test_get_endpoints_schema_success[/api/v1/images/26be495e-3ec2-41c8-ba14-d0b65726bb67/predictions-Response-True]" time="0.098" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_estimate_not_prepared" time="0.101" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_endpoints_schema_success[/api/v1/surveys/1-Response-False]" time="0.097" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_footprints_unknown_survey" time="0.100" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_endpoints_schema_success[/api/v1/surveys/f4c0b5e0-af30-46fa-a276-6169932b6a34/annotations-Response-True]" time="0.099" /><testcase classname="testing.test_images.TestImages" name="test_get_endpoints_schema_success[/api/v1/images/26be495e-3ec2-41c8-ba14-d0b65726bb67/crops-Response-True]" time="0.098" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_status_and_estimate_unknown_survey" time="0.102" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_detections_without_measurement" time="0.098" /><testcase classname="testing.test_images.TestImages" name="test_get_endpoints_schema_success[/api/v1/images/26be495e-3ec2-41c8-ba14-d0b65726bb67/annotations-Response-True]" time="0.098" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_endpoints_schema_success[/api/v1/surveys/1/annotations-Response-True]" time="0.099" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_create_measurement_schema" time="0.101" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_detections_without_proposal" time="0.102" /><testcase classname="testing.test_images.TestImages" name="test_get_endpoints_schema_success[/api/v1/images/26be495e-3ec2-41c8-ba14-d0b65726bb67/metadata-Response-True]" time="0.101" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_endpoints_schema_success[/api/v1/surveys/f4c0b5e0-af30-46fa-a276-6169932b6a34/herd-units-Response-True]" time="0.102" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_create_measurement_invalid" time="0.103" /><testcase classname="testing.test_images.TestImages" name="test_get_endpoints_schema_success[/api/v1/images/26be495e-3ec2-41c8-ba14-d0b65726bb67/footprints-Response-True]" time="0.095" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_endpoints_schema_success[/api/v1/surveys/1/herd-units-Response-True]" time="0.099" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_get_measurement" time="0.098" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_detections_after_review" time="0.541" /><testcase classname="testing.test_images.TestImages" name="test_get_image_not_found[]" time="0.112" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_images_paginated_success" time="0.108" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_get_measurement_not_found" time="0.107" /><testcase classname="testing.test_images.TestImages" name="test_get_image_not_found[/predictions]" time="0.132" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_images_pagination_navigation" time="0.135" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_update_measurement" time="0.134" /><testcase classname="testing.test_images.TestImages" name="test_post_endpoints[/api/v1/images-payload0-201]" time="0.096" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_images_clamped_query_bounds" time="0.097" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_delete_measurement" time="0.103" /><testcase classname="testing.test_images.TestImages" name="test_post_endpoints[/api/v1/images-payload1-400]" time="0.099" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_images_no_pagination" time="0.098" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_status_with_measurement" time="0.110" /><testcase classname="testing.test_images.TestImages" name="test_post_endpoints[/api/v1/images/presigned-get-url-payload2-201]" time="0.097" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_annotated_images_with_filters" time="0.099" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_estimate_waiting_for_proposal" time="0.103" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_detections_off_the_ground" time="0.502" /><testcase classname="testing.test_images.TestImages" name="test_post_endpoints[/api/v1/images/presigned-get-url-payload3-404]" time="0.109" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_annotated_images_with_date_range" time="0.113" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_next_unit_before_proposal" time="0.151" /><testcase classname="testing.test_images.TestImages" name="test_post_endpoints[/api/v1/images/create-multipart-upload-payload4-201]" time="0.133" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_not_found" time="0.128" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_proposals_listed_empty_before_generation_zero" time="0.101" /><testcase classname="testing.test_images.TestImages" name="test_post_endpoints[/api/v1/images/presigned-put-url-payload5-201]" time="0.099" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_int_id_not_found" time="0.095" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_tiles_cut_once" time="0.111" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_overlay_without_footprint" time="0.098" /><testcase classname="testing.test_images.TestImages" name="test_update_image_success" time="0.095" /><testcase classname="testing.test_surveys.TestSurveys" name="test_get_survey_annotated_images_not_found" time="0.097" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_proposal_rows" time="0.116" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_overlay_without_ground_control" time="0.109" /><testcase classname="testing.test_images.TestImages" name="test_delete_image_lifecycle" time="0.105" /><testcase classname="testing.test_surveys.TestSurveys" name="test_post_endpoints[/api/v1/surveys-payload0-201]" time="0.099" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_proposal_duplicate_and_out_of_order" time="0.116" /><testcase classname="testing.test_surveys.TestSurveys" name="test_post_endpoints[/api/v1/surveys-payload1-400]" time="0.097" /><testcase classname="testing.test_images.TestImages" name="test_get_prediction_crop_not_found" time="0.098" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_proposal_rejected_before_check" time="0.109" /><testcase classname="testing.test_surveys.TestSurveys" name="test_update_survey_by_uuid_success" time="0.093" /><testcase classname="testing.test_images.TestImages" name="test_create_prediction_crops_cache_miss_success" time="0.167" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_overlay_drawn_once" time="0.398" /><testcase classname="testing.test_surveys.TestSurveys" name="test_update_survey_by_int_success" time="0.101" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_proposal_next_generation" time="0.117" /><testcase classname="testing.test_images.TestImages" name="test_create_prediction_crops_cache_hit_success" time="0.131" /><testcase classname="testing.test_surveys.TestSurveys" name="test_update_survey_not_found" time="0.101" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_next_unit_without_source_image" time="0.143" /><testcase classname="testing.test_surveys.TestSurveys" name="test_delete_survey_lifecycle" time="0.108" /><testcase classname="testing.test_images.TestImages" name="test_abort_multipart_upload_success" time="0.104" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_areas_default" time="0.098" /><testcase classname="testing.test_images.TestImages" name="test_complete_multipart_upload_success" time="0.117" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_image_crops" time="0.622" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_serving_loop" time="0.798" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_areas_by_survey_id" time="0.137" /><testcase classname="testing.test_images.TestImages" name="test_close_user_images_success" time="0.161" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_areas_by_herd_unit_id" time="0.150" /><testcase classname="testing.test_users.TestUsers" name="test_check_auth_authenticated" time="0.125" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_areas_paginated" time="0.102" /><testcase classname="testing.test_users.TestUsers" name="test_get_current_user_success" time="0.106" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_areas_search" time="0.148" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_image_crops_without_measurement" time="0.144" /><testcase classname="testing.test_users.TestUsers" name="test_load_user_missing_and_default_org_fallback" time="0.135" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_areas_filter_type" time="0.101" /><testcase classname="testing.test_users.TestUsers" name="test_get_user_organizations_by_uuid_and_int" time="0.099" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_image_crops_refuse" time="0.094" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_area_by_uuid" time="0.102" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_render_refuses" time="0.153" /><testcase classname="testing.test_users.TestUsers" name="test_get_user_organizations_not_found" time="0.104" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_area_by_int_id" time="0.100" /><testcase classname="testing.test_users.TestUsers" name="test_check_role_true_and_false" time="0.098" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_estimate_area_from_terms" time="0.493" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_without_proposal" time="0.108" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_area_not_found" time="0.119" /><testcase classname="testing.test_users.TestUsers" name="test_check_role_missing_query" time="0.113" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_invalid" time="0.144" /><testcase classname="testing.test_users.TestUsers" name="test_set_active_organization_success" time="0.127" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_area_annotations_by_uuid" time="0.132" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_without_transect" time="0.127" /><testcase classname="testing.test_users.TestUsers" name="test_set_active_organization_unauthorized" time="0.097" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_get_reviewed_area_annotations_by_int_id" time="0.100" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_terms_rebuilt_from_row" time="0.109" /><testcase classname="testing.test_users.TestUsers" name="test_set_active_organization_not_found_and_invalid" time="0.105" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_out_of_range" time="0.129" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_create_ra_presigned_get_success" time="0.101" /><testcase classname="testing.test_users.TestUsers" name="test_set_active_organization_none_returns_404" time="0.098" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_create_ra_presigned_get_not_found" time="0.096" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_review_to_exhaustion" time="1.695" /><testcase classname="testing.test_users.TestUsers" name="test_get_all_users_no_active_org" time="0.096" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_create_ra_presigned_get_invalid" time="0.095" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_and_abundance" time="1.656" /><testcase classname="testing.test_users.TestUsers" name="test_get_all_users_with_mocked_where" time="0.175" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_update_reviewed_area_by_uuid" time="0.172" /><testcase classname="testing.test_users.TestUsers" name="test_create_user_success_with_mocked_insert" time="0.141" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_update_reviewed_area_by_int_id" time="0.144" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_update_reviewed_area_not_found" time="0.128" /><testcase classname="testing.test_users.TestUsers" name="test_create_user_invalid" time="0.130" /><testcase classname="testing.test_users.TestUsers" name="test_create_super_user_when_bootstrapped" time="0.107" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_set_reviewed_by_uuid" time="0.103" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_set_reviewed_by_int_id" time="0.127" /><testcase classname="testing.test_users.TestUsers" name="test_create_super_user_missing_root_role_returns_500" time="0.128" /><testcase classname="testing.test_reviewed_areas.TestReviewedAreas" name="test_set_reviewed_not_found" time="0.100" /><testcase classname="testing.test_users.TestUsers" name="test_create_super_user_missing_root_org_returns_500" time="0.100" /><testcase classname="testing.test_models.TestModels" name="test_get_model_by_uuid" time="0.125" /><testcase classname="testing.test_users.TestUsers" name="test_create_super_user_success_with_mocked_insert" time="0.124" /><testcase classname="testing.test_models.TestModels" name="test_get_model_by_int_id" time="0.104" /><testcase classname="testing.test_projects.TestProjects" name="test_get_all_projects_success" time="0.108" /><testcase classname="testing.test_models.TestModels" name="test_get_model_not_found" time="0.125" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_by_uuid" time="0.127" /><testcase classname="testing.test_models.TestModels" name="test_get_model_schema_by_uuid" time="0.101" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_by_int_id" time="0.110" /><testcase classname="testing.test_models.TestModels" name="test_get_model_schema_by_int_id" time="0.125" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_by_uuid_not_found" time="0.122" /><testcase classname="testing.test_models.TestModels" name="test_get_model_schema_not_found" time="0.103" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_by_int_id_not_found" time="0.100" /><testcase classname="testing.test_models.TestModels" name="test_artifact_get_endpoints" time="0.098" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_state_rebuilt_from_rows" time="0.113" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_models" time="0.108" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_rebuilt_from_row" time="0.135" /><testcase classname="testing.test_models.TestModels" name="test_artifact_post_and_put_endpoints" time="0.104" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_threshold_cached_per_generation" time="0.112" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_herd_units" time="0.107" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_live_abundance" time="0.130" /><testcase classname="testing.test_models.TestModels" name="test_create_model_success" time="0.106" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_surveys" time="0.104" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_area_cached_once" time="0.112" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_terms_without_boxes" time="0.111" /><testcase classname="testing.test_models.TestModels" name="test_create_model_invalid_payload" time="0.101" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_schemas" time="0.103" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_draft_threshold" time="0.113" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_overlap_from_covering_images" time="0.107" /><testcase classname="testing.test_models.TestModels" name="test_update_model_by_uuid" time="0.097" /><testcase classname="testing.test_projects.TestProjects" name="test_get_project_relations_not_found" time="0.109" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_detector_expectation" time="0.119" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_transect_areas_without_footprints" time="0.095" /><testcase classname="testing.test_models.TestModels" name="test_update_model_by_int_id" time="0.102" /><testcase classname="testing.test_projects.TestProjects" name="test_create_project_success" time="0.109" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_empty_estimate_shape" time="0.092" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_place_estimated" time="0.099" /><testcase classname="testing.test_models.TestModels" name="test_update_model_not_found" time="0.105" /><testcase classname="testing.test_projects.TestProjects" name="test_create_project_invalid_empty_body" time="0.102" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_preparation_steps" time="0.103" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_ground_position" time="0.102" /><testcase classname="testing.test_models.TestModels" name="test_update_model_invalid_payload" time="0.098" /><testcase classname="testing.test_projects.TestProjects" name="test_create_project_missing_organization_ids" time="0.101" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_coverage_weights" time="0.094" /><testcase classname="testing.test_survey_maps.TestSurveyMaps" name="test_cache_round_trips" time="0.095" /><testcase classname="testing.test_models.TestModels" name="test_delete_model_by_uuid" time="0.096" /><testcase classname="testing.test_active_measurements.TestActiveMeasurements" name="test_cluster_windows" time="0.170" /><testcase classname="testing.test_projects.TestProjects" name="test_delete_project_by_uuid" time="0.109" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_authorize_google_redirects" time="0.106" /><testcase classname="testing.test_models.TestModels" name="test_delete_model_by_int_id" time="0.105" /><testcase classname="testing.test_projects.TestProjects" name="test_delete_project_by_int_id" time="0.104" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_authorize_unknown_provider" time="0.102" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_prediction_by_uuid" time="0.104" /><testcase classname="testing.test_active_measurements.TestPredictions" name="test_get_predictions_bulk" time="0.105" /><testcase classname="testing.test_projects.TestProjects" name="test_delete_project_non_existent_idempotent" time="0.096" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_unknown_provider" time="0.098" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_prediction_by_int_id" time="0.105" /><testcase classname="testing.test_active_measurements.TestPredictions" name="test_get_prediction_by_id" time="0.102" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_create_am_unit_success" time="0.111" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_provider_error" time="0.098" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_prediction_by_uuid_not_found" time="0.099" /><testcase classname="testing.test_active_measurements.TestPredictions" name="test_create_prediction" time="0.106" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_create_am_unit_invalid" time="0.105" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_invalid_state" time="0.097" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_prediction_by_int_id_not_found" time="0.100" /><testcase classname="testing.test_active_measurements.TestPredictions" name="test_create_prediction_invalid" time="0.090" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_missing_code" time="0.098" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_get_am_unit_by_uuid" time="0.115" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_predictions_bulk_by_uuid" time="0.103" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_create_annotation_success" time="0.103" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_token_exchange_failure" time="0.099" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_get_am_unit_by_int_id" time="0.114" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_predictions_bulk_by_int_id" time="0.100" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_create_annotation_invalid" time="0.095" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_userinfo_failure_and_user_not_found" time="0.102" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_get_am_unit_not_found" time="0.106" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_predictions_bulk_multiple_ids" time="0.099" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_update_annotation_by_uuid" time="0.101" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_oauth2_callback_success_active_and_invited" time="0.108" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_predictions_bulk_non_existent" time="0.099" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_update_am_unit_by_uuid" time="0.111" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_update_annotation_by_int_id" time="0.102" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_authenticate_success" time="0.172" /><testcase classname="testing.test_predictions.TestPredictions" name="test_get_predictions_bulk_missing_query" time="0.096" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_update_annotation_not_found" time="0.101" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_update_am_unit_by_int_id" time="0.107" /><testcase classname="testing.test_predictions.TestPredictions" name="test_create_prediction_success" time="0.106" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_delete_annotation_by_uuid" time="0.108" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_update_am_unit_not_found" time="0.099" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_authenticate_invalid_credentials" time="0.174" /><testcase classname="testing.test_predictions.TestPredictions" name="test_create_prediction_invalid_body_empty" time="0.100" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_delete_annotation_by_int_id" time="0.104" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_delete_am_unit_by_uuid" time="0.105" /><testcase classname="testing.test_predictions.TestPredictions" name="test_create_prediction_missing_required_fields" time="0.097" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_authenticate_without_password_hash" time="0.101" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_bulk_import_empty" time="0.101" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_delete_am_unit_by_int_id" time="0.109" /><testcase classname="testing.test_predictions.TestPredictions" name="test_create_prediction_invalid_coordinate_types" time="0.097" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_authenticate_invalid_payload" time="0.099" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_bulk_import_success" time="0.112" /><testcase classname="testing.test_am_units.TestAmUnits" name="test_delete_am_unit_non_existent_idempotent" time="0.107" /><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_get_herd_unit_by_uuid" time="0.095" /><testcase classname="testing.test_authenticate.TestAuthenticate" name="test_deauthenticate_success_and_releases_locks" time="0.108" /><testcase classname="testing.test_annotations.TestAnnotations" name="test_bulk_update_success" time="0.107" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_create_image_footprint_success" time="0.112" /><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_get_herd_unit_by_int_id" time="0.095" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_create_image_metadata_success" time="0.101"><failure message="assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5dab110&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_create_image_metadata_success(self, auth_client: FlaskClient) -&gt; None:
+        """Verify creating an image metadata record and validating response schema.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+        payload = _build_metadata_payload(transect_id=7)
+        response = auth_client.post(METADATA_URL, json=payload)
+&gt;       assert response.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:74: AssertionError</failure></testcase><testcase classname="testing.test_annotations.TestAnnotations" name="test_bulk_delete_success" time="0.111" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_create_image_footprint_invalid" time="0.100" /><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_get_herd_unit_not_found" time="0.103" /><testcase classname="testing.test_schemas.TestSchemas" name="test_get_schema_labels_by_uuid" time="0.106" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_get_image_footprint_by_uuid" time="0.110" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_create_image_metadata_invalid" time="0.108"><failure message="AssertionError: assert 401 == 400&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&#10; +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = post('/api/v1/image-metadata', json={})&#10; +      where post = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.post">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5dab250&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_create_image_metadata_invalid(self, auth_client: FlaskClient) -&gt; None:
+        """Verify 400 validation errors for invalid metadata payloads.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+&gt;       assert auth_client.post(METADATA_URL, json={}).status_code == 400
+E       AssertionError: assert 401 == 400
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+E        +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = post('/api/v1/image-metadata', json={})
+E        +      where post = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.post
+
+testing/test_image_metadata.py:89: AssertionError</failure></testcase><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_get_herd_unit_surveys_by_uuid" time="0.107" /><testcase classname="testing.test_schemas.TestSchemas" name="test_get_schema_labels_by_int_id" time="0.105" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_get_image_footprint_by_int_id" time="0.118" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_get_image_metadata_by_uuid" time="0.103"><error message="failed on setup with &quot;assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&quot;">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5dc76f0&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    @pytest.fixture
+    def created_metadata(self, auth_client: FlaskClient) -&gt; dict[str, Any]:
+        """Create a sample image metadata record inside the rolled-back transaction.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+    
+        Returns:
+            dict[str, Any]: Serialized created ImageMetadata dictionary.
+        """
+        res = auth_client.post(METADATA_URL, json=_build_metadata_payload())
+&gt;       assert res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:59: AssertionError</error></testcase><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_get_herd_unit_surveys_by_int_id" time="0.101" /><testcase classname="testing.test_schemas.TestSchemas" name="test_get_schema_labels_not_found" time="0.105" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_get_image_footprint_not_found" time="0.102" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_get_image_metadata_by_int_id" time="0.098"><error message="failed on setup with &quot;assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&quot;">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5dc7820&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    @pytest.fixture
+    def created_metadata(self, auth_client: FlaskClient) -&gt; dict[str, Any]:
+        """Create a sample image metadata record inside the rolled-back transaction.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+    
+        Returns:
+            dict[str, Any]: Serialized created ImageMetadata dictionary.
+        """
+        res = auth_client.post(METADATA_URL, json=_build_metadata_payload())
+&gt;       assert res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:59: AssertionError</error></testcase><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_get_herd_unit_surveys_not_found" time="0.096" /><testcase classname="testing.test_schemas.TestSchemas" name="test_get_schema_models_by_uuid" time="0.104" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_update_image_footprint_by_uuid" time="0.107" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_get_image_metadata_not_found" time="0.101"><failure message="AssertionError: assert 401 == 404&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&#10; +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = get('/api/v1/image-metadata/2ed6fde6-0f3b-4cfa-b96a-10e14e78db4e')&#10; +      where get = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.get">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c59804d0&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_get_image_metadata_not_found(self, auth_client: FlaskClient) -&gt; None:
+        """Verify 404 responses for non-existent metadata UUID and integer ID.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+&gt;       assert auth_client.get(f"{METADATA_URL}/{uuid4()}").status_code == 404
+E       AssertionError: assert 401 == 404
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+E        +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = get('/api/v1/image-metadata/2ed6fde6-0f3b-4cfa-b96a-10e14e78db4e')
+E        +      where get = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.get
+
+testing/test_image_metadata.py:143: AssertionError</failure></testcase><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_create_herd_unit_success" time="0.104" /><testcase classname="testing.test_schemas.TestSchemas" name="test_get_schema_models_by_int_id" time="0.098" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_update_image_footprint_by_int_id" time="0.108" /><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_create_herd_unit_invalid_payload" time="0.096" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_update_image_metadata_by_uuid" time="0.098"><error message="failed on setup with &quot;assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&quot;">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5974270&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    @pytest.fixture
+    def created_metadata(self, auth_client: FlaskClient) -&gt; dict[str, Any]:
+        """Create a sample image metadata record inside the rolled-back transaction.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+    
+        Returns:
+            dict[str, Any]: Serialized created ImageMetadata dictionary.
+        """
+        res = auth_client.post(METADATA_URL, json=_build_metadata_payload())
+&gt;       assert res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:59: AssertionError</error></testcase><testcase classname="testing.test_schemas.TestSchemas" name="test_get_schema_models_not_found" time="0.098" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_update_image_footprint_not_found" time="0.101" /><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_delete_herd_unit_by_uuid" time="0.105" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_update_image_metadata_by_int_id" time="0.099"><error message="failed on setup with &quot;assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&quot;">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5974050&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    @pytest.fixture
+    def created_metadata(self, auth_client: FlaskClient) -&gt; dict[str, Any]:
+        """Create a sample image metadata record inside the rolled-back transaction.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+    
+        Returns:
+            dict[str, Any]: Serialized created ImageMetadata dictionary.
+        """
+        res = auth_client.post(METADATA_URL, json=_build_metadata_payload())
+&gt;       assert res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:59: AssertionError</error></testcase><testcase classname="testing.test_schemas.TestSchemas" name="test_create_schema_success" time="0.103" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_update_image_metadata_not_found" time="0.097"><failure message="AssertionError: assert 401 == 404&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&#10; +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = patch('/api/v1/image-metadata/7a44dc5f-ece5-40a8-89b3-d93127791842', json={'agl_m': 100.0})&#10; +      where patch = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.patch">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5e16b50&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_update_image_metadata_not_found(
+        self, auth_client: FlaskClient
+    ) -&gt; None:
+        """Verify 404 response when updating non-existent metadata IDs.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+&gt;       assert (
+            auth_client.patch(
+                f"{METADATA_URL}/{uuid4()}", json={"agl_m": 100.0}
+            ).status_code
+            == 404
+        )
+E       AssertionError: assert 401 == 404
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+E        +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = patch('/api/v1/image-metadata/7a44dc5f-ece5-40a8-89b3-d93127791842', json={'agl_m': 100.0})
+E        +      where patch = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.patch
+
+testing/test_image_metadata.py:198: AssertionError</failure></testcase><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_delete_image_footprint_by_uuid" time="0.103" /><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_delete_herd_unit_by_int_id" time="0.109" /><testcase classname="testing.test_schemas.TestSchemas" name="test_create_schema_invalid_payload" time="0.100" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_delete_image_footprint_by_int_id" time="0.102" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_delete_image_metadata_by_uuid" time="0.096"><error message="failed on setup with &quot;assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&quot;">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5e16c50&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    @pytest.fixture
+    def created_metadata(self, auth_client: FlaskClient) -&gt; dict[str, Any]:
+        """Create a sample image metadata record inside the rolled-back transaction.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+    
+        Returns:
+            dict[str, Any]: Serialized created ImageMetadata dictionary.
+        """
+        res = auth_client.post(METADATA_URL, json=_build_metadata_payload())
+&gt;       assert res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:59: AssertionError</error></testcase><testcase classname="testing.test_herd_units.TestHerdUnits" name="test_delete_herd_unit_not_found" time="0.103" /><testcase classname="testing.test_schemas.TestSchemas" name="test_delete_schema_by_uuid" time="0.107" /><testcase classname="testing.test_image_footprints.TestImageFootprints" name="test_delete_image_footprint_non_existent_idempotent" time="0.101" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_delete_image_metadata_by_int_id" time="0.101"><error message="failed on setup with &quot;assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&quot;">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5931e50&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    @pytest.fixture
+    def created_metadata(self, auth_client: FlaskClient) -&gt; dict[str, Any]:
+        """Create a sample image metadata record inside the rolled-back transaction.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+    
+        Returns:
+            dict[str, Any]: Serialized created ImageMetadata dictionary.
+        """
+        res = auth_client.post(METADATA_URL, json=_build_metadata_payload())
+&gt;       assert res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_image_metadata.py:59: AssertionError</error></testcase><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_area_needing_reviewed_success" time="0.103" /><testcase classname="testing.test_schemas.TestSchemas" name="test_delete_schema_by_int_id" time="0.106" /><testcase classname="testing.test_image_metadata.TestImageMetadata" name="test_delete_image_metadata_non_existent_idempotent" time="0.100"><failure message="AssertionError: assert 401 == 204&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&#10; +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = delete('/api/v1/image-metadata/8824e504-44c6-48cf-981b-b917eff2d439')&#10; +      where delete = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.delete">self = &lt;test_image_metadata.TestImageMetadata object at 0x7ff7c5931f40&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_delete_image_metadata_non_existent_idempotent(
+        self, auth_client: FlaskClient
+    ) -&gt; None:
+        """Verify deleting non-existent metadata IDs succeeds idempotently with 204.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+&gt;       assert auth_client.delete(f"{METADATA_URL}/{uuid4()}").status_code == 204
+E       AssertionError: assert 401 == 204
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+E        +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = delete('/api/v1/image-metadata/8824e504-44c6-48cf-981b-b917eff2d439')
+E        +      where delete = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.delete
+
+testing/test_image_metadata.py:261: AssertionError</failure></testcase><testcase classname="testing.test_roles.TestRoles" name="test_get_roles_bulk_by_int_ids" time="0.104" /><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_area_needing_reviewed_include_reviewed" time="0.100" /><testcase classname="testing.test_autocropper.TestAutoCropper" name="test_fetch_batch_success" time="0.101" /><testcase classname="testing.test_labels.TestLabels" name="test_create_label_success" time="0.104"><failure message="assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code">self = &lt;test_labels.TestLabels object at 0x7ff7c5dabc50&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_create_label_success(self, auth_client: FlaskClient) -&gt; None:
+        """Verify successfully creating a label under an existing schema.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+        payload = _build_label_payload(label_num=97)
+        response = auth_client.post(LABELS_URL, json=payload)
+&gt;       assert response.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_labels.py:52: AssertionError</failure></testcase><testcase classname="testing.test_roles.TestRoles" name="test_get_roles_bulk_by_uuids" time="0.101" /><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_area_needing_reviewed_empty_returns_204" time="0.106" /><testcase classname="testing.test_autocropper.TestAutoCropper" name="test_fetch_batch_invalid_query" time="0.100" /><testcase classname="testing.test_roles.TestRoles" name="test_get_roles_bulk_single_id" time="0.097" /><testcase classname="testing.test_labels.TestLabels" name="test_create_label_invalid_payload" time="0.102"><failure message="AssertionError: assert 401 == 400&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&#10; +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = post('/api/v1/labels', json={})&#10; +      where post = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.post">self = &lt;test_labels.TestLabels object at 0x7ff7c5dabed0&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_create_label_invalid_payload(self, auth_client: FlaskClient) -&gt; None:
+        """Verify 400 validation errors when posting incomplete label payloads.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+&gt;       assert auth_client.post(LABELS_URL, json={}).status_code == 400
+E       AssertionError: assert 401 == 400
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+E        +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = post('/api/v1/labels', json={})
+E        +      where post = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.post
+
+testing/test_labels.py:75: AssertionError</failure></testcase><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_area_needing_reviewed_not_found" time="0.095" /><testcase classname="testing.test_autocropper.TestAutoCropper" name="test_fetch_batch_not_found" time="0.104" /><testcase classname="testing.test_roles.TestRoles" name="test_get_roles_bulk_missing_query" time="0.115" /><testcase classname="testing.test_labels.TestLabels" name="test_delete_label_by_uuid" time="0.120"><failure message="assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code">self = &lt;test_labels.TestLabels object at 0x7ff7c59942b0&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_delete_label_by_uuid(self, auth_client: FlaskClient) -&gt; None:
+        """Verify deleting a label by its public UUID.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+        create_res = auth_client.post(LABELS_URL, json=_build_label_payload(95))
+&gt;       assert create_res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_labels.py:92: AssertionError</failure></testcase><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_selection_count_success" time="0.120" /><testcase classname="testing.test_roles.TestRoles" name="test_get_role_by_uuid" time="0.106" /><testcase classname="testing.test_labels.TestLabels" name="test_delete_label_by_int_id" time="0.100"><failure message="assert 401 == 201&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code">self = &lt;test_labels.TestLabels object at 0x7ff7c59943e0&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_delete_label_by_int_id(self, auth_client: FlaskClient) -&gt; None:
+        """Verify deleting a label by its integer primary key.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+        create_res = auth_client.post(LABELS_URL, json=_build_label_payload(96))
+&gt;       assert create_res.status_code == 201
+E       assert 401 == 201
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_labels.py:108: AssertionError</failure></testcase><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_selection_count_include_opened_and_reviewed" time="0.118" /><testcase classname="testing.test_autocropper.TestAutoCropper" name="test_auto_crop_image_success" time="0.499" /><testcase classname="testing.test_roles.TestRoles" name="test_get_role_by_int_id" time="0.106" /><testcase classname="testing.test_labels.TestLabels" name="test_delete_label_not_found" time="0.108"><failure message="AssertionError: assert 401 == 404&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code&#10; +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = delete('/api/v1/labels/480ffd63-6773-4a10-af1f-6c01b8c6c2c0')&#10; +      where delete = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.delete">self = &lt;test_labels.TestLabels object at 0x7ff7c59829f0&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_delete_label_not_found(self, auth_client: FlaskClient) -&gt; None:
+        """Verify 404 response when deleting non-existent label IDs.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+&gt;       assert auth_client.delete(f"{LABELS_URL}/{uuid4()}").status_code == 404
+E       AssertionError: assert 401 == 404
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+E        +    where &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt; = delete('/api/v1/labels/480ffd63-6773-4a10-af1f-6c01b8c6c2c0')
+E        +      where delete = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;.delete
+
+testing/test_labels.py:125: AssertionError</failure></testcase><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_selection_count_empty_survey" time="0.120" /><testcase classname="testing.test_roles.TestRoles" name="test_get_role_not_found" time="0.140" /><testcase classname="testing.test_system.TestSystem" name="test_check_bootstrapped_true" time="0.131" /><testcase classname="testing.test_cropverifier.TestCropVerifier" name="test_get_selection_count_not_found" time="0.132" /><testcase classname="testing.test_organizations.TestOrganizations" name="test_create_organization_success_with_mocked_insert" time="0.098" /><testcase classname="testing.test_system.TestSystem" name="test_check_bootstrapped_false_when_first_run" time="0.100" /><testcase classname="testing.test_organizations.TestOrganizations" name="test_create_organization_unimplemented_returns_400" time="0.098" /><testcase classname="testing.test_system.TestSystem" name="test_finish_bootstrap_success" time="0.106"><failure message="assert 401 == 204&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code">self = &lt;test_system.TestSystem object at 0x7ff7c5833950&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_finish_bootstrap_success(self, auth_client: FlaskClient) -&gt; None:
+        """Verify POST /bootstrapped sets first_run to false and returns 204.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+        _set_first_run(True)
+        assert auth_client.get(BOOTSTRAPPED_URL).get_json() == {"result": False}
+    
+        response = auth_client.post(BOOTSTRAPPED_URL)
+&gt;       assert response.status_code == 204
+E       assert 401 == 204
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_system.py:81: AssertionError</failure></testcase><testcase classname="testing.test_autocropper.TestAutoCropper" name="test_auto_crop_image_invalid_payload" time="0.099" /><testcase classname="testing.test_organizations.TestOrganizations" name="test_create_organization_invalid_payload" time="0.099" /><testcase classname="testing.test_autocropper.TestAutoCropper" name="test_auto_crop_image_not_found" time="0.103" /><testcase classname="testing.test_system.TestSystem" name="test_finish_bootstrap_idempotent" time="0.100"><failure message="assert 401 == 204&#10; +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code">self = &lt;test_system.TestSystem object at 0x7ff7c5833a80&gt;
+auth_client = &lt;FlaskClient &lt;Flask 'app'&gt;&gt;
+
+    def test_finish_bootstrap_idempotent(self, auth_client: FlaskClient) -&gt; None:
+        """Verify POST /bootstrapped succeeds idempotently when already bootstrapped.
+    
+        Args:
+            auth_client (FlaskClient): Authenticated test client fixture.
+        """
+        response = auth_client.post(BOOTSTRAPPED_URL)
+&gt;       assert response.status_code == 204
+E       assert 401 == 204
+E        +  where 401 = &lt;WrapperTestResponse streamed [401 UNAUTHORIZED]&gt;.status_code
+
+testing/test_system.py:95: AssertionError</failure></testcase></testsuite></testsuites>

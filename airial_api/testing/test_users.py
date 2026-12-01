@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from authzed.api.v1 import CheckPermissionResponse
 from flask import Flask
 from flask.testing import FlaskClient
 from testing_core import APITester
@@ -216,16 +215,7 @@ class TestUsers(APITester):
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        mock_perm_res = type(
-            "PermRes",
-            (),
-            {
-                "permissionship": (
-                    CheckPermissionResponse.PERMISSIONSHIP_NO_PERMISSION
-                )
-            },
-        )()
-        with patch.object(base, "check_permission", return_value=mock_perm_res):
+        with base._spice_client.denied():
             response = auth_client.patch(
                 f"{USERS_URL}/set-active-organization",
                 json={"org_id": ORG_UUID},
@@ -262,7 +252,14 @@ class TestUsers(APITester):
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        with patch.object(base, "get", return_value=None):
+        real_get = base.get
+        with patch.object(
+            base,
+            "get",
+            side_effect=lambda cls, *args, **kwargs: (
+                None if cls == Organization else real_get(cls, *args, **kwargs)
+            ),
+        ):
             res = auth_client.patch(
                 f"{USERS_URL}/set-active-organization",
                 json={"org_id": ORG_UUID},
@@ -350,15 +347,16 @@ class TestUsers(APITester):
         Args:
             client (FlaskClient): Unauthenticated test client fixture.
         """
-        response = client.post(
-            f"{USERS_URL}/super-user",
-            json={
-                "username": "RootAdmin",
-                "email": "root@local.host",
-                "password": "RootPassword123!",
-            },
-        )
-        assert response.status_code == 401
+        with patch.object(base, "check_bootstrapped", return_value=True):
+            response = client.post(
+                f"{USERS_URL}/super-user",
+                json={
+                    "username": "RootAdmin",
+                    "email": "root@local.host",
+                    "password": "RootPassword123!",
+                },
+            )
+            assert response.status_code == 401
 
     def test_create_super_user_missing_root_role_returns_500(
         self, client: FlaskClient
