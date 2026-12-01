@@ -201,22 +201,20 @@ def get_proposals(
     return [_proposal(row) for row in get_generations(cursor, db, measurement)]
 
 
-def detector_expectation(
+def count_unit_boxes(
     cursor: Cursor[Any],
     db: "Database",
     measurement: ActiveMeasurement,
     reviewed_area_id: int,
     threshold: float,
-) -> tuple[float, int]:
-    """Calculate the detector's expected count of a unit.
+) -> int:
+    """Count the detector's boxes on a unit scoring at or above `threshold`.
 
-    The sum of its boxes' scores at or above `threshold`, and the number of
-    those boxes. A box belongs to the unit its center lies on, as when it is
-    drafted.
+    A box belongs to the unit its center lies on, as when it is drafted.
     """
     detector = get_detection_model(cursor, db, measurement.survey_id)
     stmt = sql.SQL("""
-        SELECT COALESCE(SUM(p.score), 0.0), COUNT(*)
+        SELECT COUNT(*)
         FROM core.reviewed_area t
         JOIN core.predictions p ON p.image_id = t.image_id
         JOIN projectmanagement.labels l ON l.label = p.label
@@ -239,8 +237,8 @@ def detector_expectation(
             "threshold": threshold,
         },
     )
-    total, n_boxes = cursor.fetchone() or (0.0, 0)
-    return float(total), int(n_boxes)
+    row = cursor.fetchone()
+    return int(row[0]) if row else 0
 
 
 def draft_threshold(

@@ -55,10 +55,10 @@ def get_next_unit(query: ActiveMeasurementQuery):
     responses:
       200:
         description: >
-          The reviewed area to annotate next, with the detector's expected
-          count of it (the sum of its boxes' scores above the draft threshold),
-          the number of those boxes and the threshold. Repeats until it is
-          marked reviewed.
+          The reviewed area to annotate next, with the regressor's expected
+          count of it, the number of the detector's boxes at or above the
+          draft threshold and the threshold. Repeats until it is marked
+          reviewed.
       204:
         description: The active measurement is finished.
       401:
@@ -100,11 +100,14 @@ def get_next_unit(query: ActiveMeasurementQuery):
     reviewed_area = base.get(ReviewedArea, reviewed_area_ids.pkey)
     tile_crops.ensure_crop(reviewed_area)
 
-    # With the detector's expected count of the unit (the sum of its boxes'
-    # scores above the draft threshold) and the number of boxes, for the
-    # reviewer. The regressor's own output is relative, not a count.
-    expected, n_boxes = base.execute(
-        activemeasurement.detector_expectation,
+    # With the regressor's expected count of the unit, from the generation
+    # whose counts set the draft threshold, and the number of the detector's
+    # boxes at or above it, for the reviewer.
+    expected = cast(MeasurementState, state).model_count(
+        reviewed_area.reviewed_area_id
+    )
+    n_boxes = base.execute(
+        activemeasurement.count_unit_boxes,
         measurement,
         reviewed_area.reviewed_area_id,
         threshold,

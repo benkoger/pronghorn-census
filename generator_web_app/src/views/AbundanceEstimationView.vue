@@ -104,12 +104,14 @@ function onActiveCrop(item: VerifierItem) {
   activeTile.value = (item.rawItem as ReviewedArea) ?? null;
 }
 
-// The detector's expected count of the tile: the sum of its boxes' scores
+// The regressor's expected count of the tile, and how many of the detector's boxes were drafted
+// on it. A small expected count reads <0.01, not 0.00, which would say the tile is empty.
 const expectedText = computed(() => {
   const tile = activeTile.value;
   if (!tile || tile.expected_count === undefined || tile.n_boxes === undefined) return "";
-  const boxes = `${tile.n_boxes} box${tile.n_boxes === 1 ? "" : "es"}`;
-  return `${tile.expected_count.toFixed(2)} animals expected in this tile from ${boxes}.`;
+  const expected = tile.expected_count < 0.01 ? "<0.01" : tile.expected_count.toFixed(2);
+  const boxes = `${tile.n_boxes || "No"} box${tile.n_boxes === 1 ? "" : "es"}`;
+  return `${expected} animals expected in this tile. ${boxes} suggested.`;
 });
 
 // The score the drafted boxes cleared, as the API reports it with each tile
@@ -306,7 +308,7 @@ onBeforeUnmount(() => {
         <div class="small text-secondary mt-1 px-1 flex-shrink-0">
           <Icon icon="material-symbols:psychology-outline" class="me-1 text-primary" />
           <strong v-if="expectedText" class="text-body">{{ expectedText }}</strong>
-          <span v-else>The detector's expectation for this tile is not known.</span>
+          <span v-else>The expected count for this tile is not known.</span>
           The boxes mark where the detector scored{{ thresholdText }}: delete the ones that are not
           animals, draw the animals it missed, and search the whole tile, not only the boxes. B hides
           the boxes; ] and [ step through the grid's cells.

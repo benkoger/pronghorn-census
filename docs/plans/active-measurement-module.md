@@ -52,10 +52,11 @@ PostgreSQL whenever it is missing. The survey map and the abundance terms are sp
   which are counts only for a regressor trained with the Poisson objective; the survey
   repo's `Proposal` refuses a proposal-objective model, whose output is relative. The API
   does not rescale what is posted.
-- The regressor's output under a proposal objective is relative, in (0, 1] with the
-  likeliest tile at 1, not a count, so the view does not show it. `next-unit` reports the
-  detector's expected count of the tile instead: the sum of its boxes' scores above the
-  draft threshold, with the number of those boxes.
+- `next-unit` reports the regressor's expected count of the tile, from the same
+  generation's counts the draft threshold comes from, and the number of the detector's
+  boxes at or above that threshold. The view shows both. They differ on a tile: the
+  boxes are the survey's highest-scoring ones, which match the expected counts only in
+  total.
 - The verifier's header shows the source image's size and, when its camera record is
   stored, its ground resolution in centimetres per pixel: twice the height above ground
   times the tangent of half the field of view, over the image's width in pixels, with the
@@ -181,7 +182,7 @@ inside the transaction first, so the tests see the survey as the sample database
 - [x] The proposal store rebuilding the state from the rows, caching the area once, and
       caching the draft threshold until the next generation lands.
 - [x] Module functions: the draft threshold at zero, one, k and more than the boxes; the
-      detector's expectation per tile; the empty estimate; the preparation steps; the
+      detector's box count per tile; the empty estimate; the preparation steps; the
       prediction routes (bulk get, by id, 404, create, 400).
 - [x] 52 tests pass with `test_images.py`, run from the API image on the host network:
       `podman run --rm --network host --add-host prong_dev_valkey:127.0.0.1 -v ./airial_api:/app -w /app --entrypoint "" localhost/airial-core-infrastructure_pronghorn-api-dev:latest .venv/bin/python -m pytest testing -q`
