@@ -49,6 +49,9 @@ export interface MapDetection {
 }
 
 export interface MapDetections {
+  // What the number of animals comes from: the regressor's expected total before any review,
+  // the running estimate after; null without a proposal
+  basis: "expected" | "estimate" | null;
   annotated: number;
   estimated: number;
   // Estimated animals that no detector box was left to stand in for

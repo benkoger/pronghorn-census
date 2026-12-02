@@ -78,7 +78,7 @@ then on the estimate carries the abundance over the herd unit with its uncertain
   other images has weight 1 / (1 + n); the overlap factor is the mean weight
   (`ais.overlap.coverage_weights`). The footprints have no spatial index, so the survey's are
   read once per computation and searched with a shapely STRtree.
-- **Shown animals.** At an estimated count N: the annotations of the measurement's label on its
+- **Shown animals.** At an estimated count N (the regressor's expected total before any review): the annotations of the measurement's label on its
   reviewed tiles, then N minus those, rounded, of the placed boxes on tiles not reviewed.
   Unreviewed tiles are visited in descending expected count, each giving up to ceil(expected
   count) of its highest scoring boxes; the rest are the highest scoring boxes left. When the
@@ -101,7 +101,7 @@ then on the estimate carries the abundance over the herd unit with its uncertain
 | Scenario | Expected behaviour |
 | :--- | :--- |
 | Detections for a survey without a measurement, or without a proposal | 200 with no detections and a null threshold. |
-| Detections before any review | No annotated or estimated detections: the estimate has no count. |
+| Detections before any review | No annotated detections. The detector's boxes stand in for the regressor's expected total (`basis` is `expected`), and the page calls them expected, not estimated. |
 | The estimate exceeds the boxes left to place | The rest are reported as `unplaced`. |
 | An annotation on an image without a footprint | Counted as annotated, not drawn. |
 | Overlay of an image without a footprint, or whose footprint has no ground control | 404. |

@@ -226,6 +226,25 @@ class TestSurveyMaps(MeasurementFixtures):
         assert res.status_code == 200
         assert res.get_json() == NO_DETECTIONS
 
+    def test_detections_before_review(self, auth_client, georeferenced, measurement, tiles, proposal):
+        """Verify the boxes stand in for the proposal's expected total before any review."""
+        est = auth_client.get(f"{AM}/estimate", query_string={"survey_id": SURVEY["uuid"]}).get_json()
+        assert est["count"] is None
+
+        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]})
+        assert res.status_code == 200
+        shown = res.get_json()
+
+        # The fixture's proposal expects one animal on each tile.
+        assert shown["basis"] == "expected"
+        assert shown["annotated"] == 0
+        assert shown["estimated"] > 0
+        assert shown["estimated"] + shown["unplaced"] == len(tiles)
+        assert len(shown["detections"]) == shown["estimated"]
+        for d in shown["detections"]:
+            assert d["kind"] == "estimated"
+            assert d["score"] >= shown["threshold"]
+
     def test_detections_after_review(self, auth_client, georeferenced, measurement, tiles, proposal, source_image):
         """Verify annotated and estimated detections after a review add up to the count."""
         unit = self._review_one(auth_client)
@@ -234,6 +253,7 @@ class TestSurveyMaps(MeasurementFixtures):
         assert res.status_code == 200
         shown = res.get_json()
 
+        assert shown["basis"] == "estimate"
         # The reviewed tile's annotations, on the sample image.
         assert shown["annotated"] == unit["animals"]
         assert shown["threshold"] == unit["draft_threshold"]

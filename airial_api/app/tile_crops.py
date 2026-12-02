@@ -1,4 +1,4 @@
-"""Crops of active measurement tiles cut from the source image when first served."""
+"""Crops of active measurement tiles, cut from the source image ahead of serving or when served."""
 # Author: Owen Martin
 # ---------------------------------------------------------------------------------------------------------------------------
 
