@@ -10,6 +10,8 @@
 # Cache keys written by the routes are dropped after each test.
 
 import io
+from functools import lru_cache
+from typing import Any, ClassVar
 from uuid import uuid4
 
 import numpy as np
@@ -57,11 +59,21 @@ def _sql(statement: str, params: dict | None = None) -> None:
     base.execute(run)
 
 
+@lru_cache(maxsize=1)
+def _sample_source_jpeg() -> bytes:
+    """Encodes the sample 8256x5504 JPEG payload once per worker process."""
+    buf = io.BytesIO()
+    PILImage.new("RGB", IMAGE_SIZE, color="olive").save(buf, format="JPEG", quality=30)
+    return buf.getvalue()
+
+
 class MeasurementFixtures(APITester):
     """The survey without a measurement, then with one, its tiles and its first generation.
 
     Shared with the survey map's tests; pytest collects only the classes named Test*.
     """
+
+    _SAMPLE_IMAGE_CACHE: ClassVar[dict[str, Any] | None] = None
 
     @pytest.fixture
     def bare_survey(self, auth_client):
@@ -123,10 +135,14 @@ class MeasurementFixtures(APITester):
     @pytest.fixture
     def source_image(self, auth_client):
         """The sample image's bytes in the mocked bucket, at its declared size."""
-        img = auth_client.get(f"/api/v1/images/{IMAGE_UUID}").get_json()
-        buf = io.BytesIO()
-        PILImage.new("RGB", IMAGE_SIZE, color="olive").save(buf, format="JPEG", quality=30)
-        self.s3.put_object(Bucket=self.bucket_name, Key=img["img_key"], Body=buf.getvalue())
+        if MeasurementFixtures._SAMPLE_IMAGE_CACHE is None:
+            MeasurementFixtures._SAMPLE_IMAGE_CACHE = auth_client.get(
+                f"/api/v1/images/{IMAGE_UUID}"
+            ).get_json()
+        img = dict(MeasurementFixtures._SAMPLE_IMAGE_CACHE)
+        self.s3.put_object(
+            Bucket=self.bucket_name, Key=img["img_key"], Body=_sample_source_jpeg()
+        )
         return img
 
 
@@ -378,7 +394,8 @@ class TestActiveMeasurements(MeasurementFixtures):
         # drafted at the generation's threshold: a detector score
         assert 0 < unit["draft_threshold"] <= 1
         assert unit["n_boxes"] >= 0
-        assert unit["expected_count"] >= 0
+        # the regressor's count of the unit, which the proposal posted as 1
+        assert unit["expected_count"] == 1.0
 
         # the same unit until it is reviewed, and its crop is in the bucket now
         again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
@@ -409,6 +426,40 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert est["phase"] == "full review"
         assert est["figures_from"] >= 100
         assert est["show_fraction"] == am.SHOW_FRACTION
+
+    def test_upcoming_unit(self, auth_client, measurement, tiles, proposal, source_image):
+        """The upcoming unit's crop is cut ahead, without the unit being served."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        am_units = f"{AM}/{measurement['uuid']}/am-units"
+        unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+
+        res = auth_client.get(f"{AM}/upcoming-unit", query_string=survey)
+        assert res.status_code == 200
+        upcoming = res.get_json()
+        ReviewedArea.Response.model_validate(upcoming)
+        assert upcoming["reviewed_area_id"] != unit["reviewed_area_id"]
+        self.s3.head_object(Bucket=self.bucket_name, Key=upcoming["ra_key"])
+
+        # nothing is recorded or drafted, and the unit on screen is still the one served
+        assert len(auth_client.get(am_units).get_json()) == 1
+        drafts = auth_client.get(f"/api/v1/reviewed-area/{upcoming['uuid']}/annotations")
+        assert not drafts.get_json()
+        again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert again["reviewed_area_id"] == unit["reviewed_area_id"]
+
+        # once that is reviewed, the prepared unit is served, drafted as usual
+        auth_client.patch(f"/api/v1/reviewed-area/{unit['uuid']}/set-reviewed")
+        served = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert served["reviewed_area_id"] == upcoming["reviewed_area_id"]
+        drafts = auth_client.get(f"/api/v1/reviewed-area/{served['uuid']}/annotations")
+        assert len(drafts.get_json() or []) == served["n_boxes"]
+
+    def test_upcoming_unit_before_proposal(self, auth_client, measurement):
+        """No unit is known before a proposal is posted."""
+        res = auth_client.get(
+            f"{AM}/upcoming-unit", query_string={"survey_id": SURVEY["uuid"]}
+        )
+        assert res.status_code == 204
 
     def test_estimate_area_from_terms(
         self, app, auth_client, measurement, tiles, proposal, source_image
@@ -583,8 +634,8 @@ class TestActiveMeasurements(MeasurementFixtures):
             # more animals expected than boxes: every box is drafted
             assert base.execute(am.draft_threshold, row, len(ranked) + 10.0) == ranked[-1]
 
-    def test_detector_expectation(self, app, auth_client, measurement, tiles):
-        """Verify detector expected count across sample image tiles."""
+    def test_count_unit_boxes(self, app, auth_client, measurement, tiles):
+        """Verify the detector's boxes are counted across the sample image's tiles."""
         threshold = 0.5
         preds = auth_client.get(f"/api/v1/images/{IMAGE_UUID}/predictions").get_json()
         above = [p for p in preds if p["score"] >= threshold]
@@ -592,12 +643,9 @@ class TestActiveMeasurements(MeasurementFixtures):
             row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
             total_boxes = 0
             for tile in tiles:
-                expected, n_boxes = base.execute(
-                    am.detector_expectation, row, tile["reviewed_area_id"], threshold
+                total_boxes += base.execute(
+                    am.count_unit_boxes, row, tile["reviewed_area_id"], threshold
                 )
-                assert expected >= 0 and n_boxes >= 0
-                assert expected <= n_boxes  # every counted score is at most 1
-                total_boxes += n_boxes
         # the tiles partition the image, so their boxes are the image's boxes of the label
         assert total_boxes <= len(above)
 
@@ -609,6 +657,9 @@ class TestActiveMeasurements(MeasurementFixtures):
             assert est["show_fraction"] == am.SHOW_FRACTION
             for key in ("count", "ci_lower", "ci_upper", "phase", "figures_from"):
                 assert est[key] is None
+
+class TestActiveMeasurementUnits:
+    """Pure unit tests for active measurement helpers without DB/Flask fixtures."""
 
     def test_preparation_steps(self):
         """Verify preparation steps parsing and completion status logic."""

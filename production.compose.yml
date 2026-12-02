@@ -21,7 +21,7 @@ services:
     container_name: prong_api
     build:
       context: .
-      dockerfile: airial.containerfile
+      dockerfile: production.airial.containerfile
     environment:
       SECRET_KEY: ${SECRET_KEY}
       AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3}

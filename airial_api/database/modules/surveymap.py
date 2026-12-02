@@ -16,6 +16,8 @@
 #               tiles, and
 #   estimated   N of the detector's boxes standing in for the animals on the
 #               tiles not reviewed, where N = round(estimated count - annotated).
+#               Before any review there is no estimated count, and the
+#               regressor's expected total takes its place.
 #
 # The candidates for the N are the detector's boxes at or above the draft
 # threshold, the score at which the box count over the tiles equals the
@@ -593,12 +595,17 @@ def get_detections(
         count: The running estimate, None before any review.
 
     Returns:
-        How many are annotated, estimated and left unplaced (no box was left
-        to stand in for them), the threshold, and each detection with its
-        image, tile, kind, score and prediction (estimated only), box in
-        pixels (annotated only), position, the box's corners on the ground
-        and overlap weight.
+        What the number of animals comes from ('expected', the regressor's
+        expected total, before any review; 'estimate' after), how many are
+        annotated, estimated and left unplaced (no box was left to stand in
+        for them), the threshold, and each detection with its image, tile,
+        kind, score and prediction (estimated only), box in pixels (annotated
+        only), position, the box's corners on the ground and overlap weight.
     """
+    basis = "estimate"
+    if count is None:
+        basis, count = "expected", float(state.raw.sum())
+
     on_map = shown(cursor, measurement, state, boxes, count)
 
     detections = [
@@ -643,6 +650,7 @@ def get_detections(
         detection["weight"] = weight
 
     return {
+        "basis": basis,
         "annotated": len(on_map.annotated),
         "estimated": len(on_map.picked),
         "unplaced": max(0, on_map.wanted - len(on_map.picked)),

@@ -25,6 +25,7 @@ surveyMapBp = Blueprint("survey_maps", __name__, url_prefix="/api/v1/survey-maps
 
 # A survey with no measurement, or none with a proposal, shows no detection.
 NO_DETECTIONS = {
+    "basis": None,
     "annotated": 0,
     "estimated": 0,
     "unplaced": 0,
@@ -87,7 +88,8 @@ def get_detections(query: SurveyMapQuery):
 
     The annotations on the reviewed tiles, and the detector's boxes at the
     draft threshold standing in for the animals the running estimate expects
-    on the tiles not reviewed.
+    on the tiles not reviewed. Before any review there is no estimate, and
+    the boxes stand in for the regressor's expected total.
 
     Args:
         query: The survey.
@@ -107,11 +109,13 @@ def get_detections(query: SurveyMapQuery):
     responses:
       200:
         description: >
-          How many detections are annotated, estimated and left unplaced, the
-          draft threshold, and each detection with its image, tile, kind, score
-          and prediction (estimated only), box in image pixels (annotated
-          only), position, the box's corners on the ground and overlap weight
-          (1 / the images covering it). Empty without a measurement or a
+          The basis of the number shown ('expected', the regressor's expected
+          total, before any review; 'estimate' after), how many detections
+          are annotated, estimated and left unplaced, the draft threshold,
+          and each detection with its image, tile, kind, score and prediction
+          (estimated only), box in image pixels (annotated only), position,
+          the box's corners on the ground and overlap weight (1 / the images
+          covering it). Empty without a measurement or a
           proposal.
       401:
         description: Unauthorized.
