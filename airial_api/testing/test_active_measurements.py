@@ -529,6 +529,154 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert est["n_reviewed"] == len(served)
         assert est["count"] == pytest.approx(row["final_count"])
 
+        # no tiles are left to review, so it cannot be resumed
+        assert est["can_resume"] is False
+        assert auth_client.post(f"{AM}/{measurement['uuid']}/resume").status_code == 409
+
+    def _review(self, auth_client, n):
+        """Serves and reviews n units; returns them as served."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        reviewed = []
+        for _ in range(n):
+            unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+            reviewed.append(unit)
+            res = auth_client.patch(f"/api/v1/reviewed-area/{unit['uuid']}/set-reviewed")
+            assert res.status_code == 200
+        return reviewed
+
+    def _add_animal(self, auth_client, unit):
+        """Draws one more animal at the centre of a served unit."""
+        corners = unit["dimensions"]
+        x = (corners["top_left"]["x"] + corners["bottom_right"]["x"]) // 2
+        y = (corners["top_left"]["y"] + corners["bottom_right"]["y"]) // 2
+        res = auth_client.post(
+            "/api/v1/annotations",
+            json={
+                "label_id": LABEL["pkey"],
+                "image_ids": {"pkey": IMAGE_ID, "uuid": IMAGE_UUID},
+                "herd_unit_id": 1,
+                "box_tx": x - 10,
+                "box_ty": y - 10,
+                "box_bx": x + 10,
+                "box_by": y + 10,
+                "uuid": str(uuid4()),
+                "type": "active measurement",
+                "reviewed_area_ids": {"pkey": unit["reviewed_area_id"], "uuid": unit["uuid"]},
+            },
+        )
+        assert res.status_code == 201
+
+    def test_finish_and_resume(
+        self, app, auth_client, measurement, tiles, proposal, source_image
+    ):
+        """The reviewer finishes; resuming continues in the same order with the same estimate."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        uuid = measurement["uuid"]
+        am_units = f"{AM}/{uuid}/am-units"
+        reviewed = self._review(auth_client, 3)
+        served = [unit["reviewed_area_id"] for unit in reviewed]
+        pending = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+
+        # an earlier tile is corrected: one more animal on the first
+        self._add_animal(auth_client, reviewed[0])
+
+        before = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert before["status"] == "measuring"
+        assert before["stop_recommended_at"] is None
+        assert before["can_resume"] is False
+        assert before["count"] > 0
+        pending_row = next(u for u in auth_client.get(am_units).get_json()
+                           if u["reviewed_area_id"] == pending["reviewed_area_id"])
+
+        res = auth_client.post(f"{AM}/{uuid}/finish")
+        assert res.status_code == 200
+        row = res.get_json()
+        assert row["final_count"] == pytest.approx(before["count"])
+        assert cache.get(f"am_state_{uuid}") is None
+        assert auth_client.get(f"{AM}/next-unit", query_string=survey).status_code == 204
+        assert auth_client.get(f"{AM}/upcoming-unit", query_string=survey).status_code == 204
+
+        est = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert est["status"] == "finished"
+        assert est["can_resume"] is True
+        assert est["count"] == pytest.approx(before["count"])
+
+        # every reviewed unit holds its count and the running estimate a replay of the
+        # corrected log gives at its step; the unit on screen is left as it was served
+        with app.app_context():
+            m = base.get(ActiveMeasurement, measurement["active_measurement_id"])
+            state = proposal_store.load(m)
+            replayed = am._estimator(
+                m, state, lambda: proposal_store.vectors(m, state),
+                base.execute(am.get_unit_states, m),
+            ).log()
+        expected = {int(r.unit_id): r for r in replayed}
+        assert sorted(expected) == sorted(served)
+
+        closed = {u["reviewed_area_id"]: u for u in auth_client.get(am_units).get_json()}
+        assert closed[served[0]]["human_count"] == reviewed[0]["n_boxes"] + 1
+        for rid, r in expected.items():
+            unit = closed[rid]
+            assert unit["human_count"] == int(r.human_count)
+            assert unit["current_count"] == pytest.approx(r.count)
+            assert unit["current_ci_lower"] == pytest.approx(r.count - r.ci95_half)
+            assert unit["current_ci_upper"] == pytest.approx(r.count + r.ci95_half)
+        assert closed[served[-1]]["current_count"] == pytest.approx(before["count"])
+        assert closed[pending["reviewed_area_id"]] == pending_row
+        assert auth_client.post(f"{AM}/{uuid}/finish").status_code == 409
+
+        res = auth_client.post(f"{AM}/{uuid}/resume")
+        assert res.status_code == 200
+        assert res.get_json()["final_count"] is None
+        assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 409
+
+        # resuming keeps what finishing wrote
+        after = {u["reviewed_area_id"]: u for u in auth_client.get(am_units).get_json()}
+        assert after == closed
+
+        est = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert est["status"] == "measuring"
+        assert est["count"] == pytest.approx(before["count"])
+
+        # the pending unit is served first, then the serving order carries on
+        again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert again["reviewed_area_id"] == pending["reviewed_area_id"]
+        auth_client.patch(f"/api/v1/reviewed-area/{again['uuid']}/set-reviewed")
+        nxt = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert nxt["reviewed_area_id"] not in served + [pending["reviewed_area_id"]]
+
+    def test_finish_refused(self, auth_client, measurement, tiles, proposal):
+        """Nothing to finish before a tile is reviewed; nothing to resume before finishing."""
+        uuid = measurement["uuid"]
+        assert auth_client.post(f"{AM}/{uuid}/finish").status_code == 409
+        assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 409
+
+    def test_stop_recommended_at(self, app, measurement):
+        """The step the stop rule is first met at, read from the review log."""
+        from ais import LogRow
+
+        class Log:
+            n_units = 1000
+
+            def __init__(self, rel):
+                self.rows = [
+                    LogRow(step, str(step), 0, 0.0, 0.0, 100.0, 100.0 * rel(step))
+                    for step in range(1, 401)
+                ]
+
+            def log(self):
+                return self.rows
+
+        with app.app_context():
+            row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
+            # within the 10% target from the first check at 100; met PERSISTENCE later
+            assert am.stop_recommended_at(row, Log(lambda s: 0.05)) == 100 + am.PERSISTENCE
+            # outside it at 150, so the window starts again at 200
+            assert am.stop_recommended_at(
+                row, Log(lambda s: 0.2 if s == 150 else 0.05)
+            ) == 200 + am.PERSISTENCE
+            assert am.stop_recommended_at(row, Log(lambda s: 0.2)) is None
+
     # -------------------------------------------------------------------------
     # 6. The proposal store: cache in front of the rows
     # -------------------------------------------------------------------------

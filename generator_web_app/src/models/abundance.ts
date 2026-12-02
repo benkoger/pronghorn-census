@@ -75,6 +75,11 @@ export interface AbundanceEstimate {
   figures_from: number | null;
   // The share of tiles behind figures_from
   show_fraction: number;
+  // The step at which the stop rule was first met, recomputed from the review log; null until
+  // then. Stopping is recommended from there, and the reviewer decides when to finish
+  stop_recommended_at: number | null;
+  // A finished measurement with tiles left to review can be resumed
+  can_resume: boolean;
   // null until the survey terms are posted and a reviewed tile gives a positive count
   abundance: OverallAbundance | null;
 }
