@@ -96,6 +96,7 @@ async function onVerifierDone() {
   adapter.value = null;
   waitingMessage.value = null;
   switchNotice.value = false;
+  finishArmed.value = false;
   activeTile.value = null;
   await refreshEstimate();
 }
@@ -177,16 +178,78 @@ const statusVariant = computed(() => {
       return "warning";
     case "target met":
     case "finished":
+    case "exhausted":
       return "success";
     default:
       return "secondary";
   }
 });
 
+const completed = computed(
+  () => estimate.value?.status === "finished" || estimate.value?.status === "exhausted",
+);
+
+const statusLabel = computed(() => {
+  if (completed.value) return "Completed estimate";
+  if (estimate.value?.status === "target met") return "Target reached";
+  return estimate.value?.status ?? "";
+});
+
 const canReview = computed(() => {
   const status = estimate.value?.status;
-  return pStore.CurrentSurvey !== undefined && (status === "measuring" || status === "waiting for refit");
+  return (
+    pStore.CurrentSurvey !== undefined &&
+    (status === "measuring" || status === "waiting for refit" || status === "target met")
+  );
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Finishing and resuming. The stop rule only recommends finishing; the reviewer finishes. Before
+// the rule is met, a first click asks again.
+
+const targetReached = computed(() => estimate.value?.stop_recommended_at != null);
+const finishArmed = ref(false);
+const finishing = ref(false);
+const finishError = ref("");
+
+async function finishMeasurement() {
+  const uuid = estimate.value?.uuid;
+  if (!uuid || finishing.value) return;
+  if (!targetReached.value && !finishArmed.value) {
+    finishArmed.value = true;
+    return;
+  }
+
+  finishing.value = true;
+  finishError.value = "";
+  try {
+    await api.post(`active-measurements/${uuid}/finish`);
+    finishArmed.value = false;
+    await onVerifierDone();
+  } catch (err) {
+    finishError.value = err instanceof Error ? err.message : "Could not finish the measurement";
+  } finally {
+    finishing.value = false;
+  }
+}
+
+const resuming = ref(false);
+
+async function continueRefining() {
+  const uuid = estimate.value?.uuid;
+  if (!uuid || resuming.value) return;
+  resuming.value = true;
+  estimateError.value = "";
+  try {
+    await api.post(`active-measurements/${uuid}/resume`);
+    await refreshEstimate();
+    if (canReview.value) startReviewing();
+  } catch (err) {
+    estimateError.value = err instanceof Error ? err.message : "Could not resume the measurement";
+  } finally {
+    resuming.value = false;
+  }
+}
 
 const reviewDisabledReason = computed(() => {
   if (!pStore.CurrentProject) return "Select a project in the header";
@@ -200,10 +263,10 @@ const reviewDisabledReason = computed(() => {
       return "This survey has not been prepared for abundance estimation";
     case "waiting for proposal":
       return "The survey is still being prepared";
-    case "target met":
     case "finished":
-    case "exhausted":
       return "The estimate is complete";
+    case "exhausted":
+      return "The estimate is complete: every tile has been reviewed";
     default:
       return "";
   }
@@ -279,6 +342,25 @@ onBeforeUnmount(() => {
         <span class="fw-semibold text-secondary">Interval / target</span>
         <span class="font-monospace">{{ showFigures ? `±${percent(estimate?.relative_ci)}` : "–" }} / ±{{ percent(estimate?.target) }}</span>
       </span>
+      <span
+        v-if="estimate && estimate.n_reviewed > 0"
+        class="d-inline-flex align-items-center gap-2 text-nowrap"
+        title="The tile on screen counts only once it is submitted"
+      >
+        <span :class="targetReached ? 'text-success fw-semibold' : 'text-secondary'">
+          {{ targetReached ? "Target reached, finish active measurement?" : "Finish active measurement?" }}
+        </span>
+        <BButton
+          size="sm"
+          class="py-0"
+          :variant="targetReached ? 'success' : 'outline-secondary'"
+          :disabled="finishing || finishArmed"
+          @click="finishMeasurement"
+        >
+          <BSpinner v-if="finishing && !finishArmed" small class="me-1" />
+          Yes
+        </BButton>
+      </span>
       <span v-if="figuresNote" class="text-secondary fst-italic">{{ figuresNote }}</span>
       <BBadge
         v-if="phaseLabel"
@@ -293,9 +375,29 @@ onBeforeUnmount(() => {
         class="text-capitalize"
         :class="{ 'ms-auto': !phaseLabel }"
       >
-        {{ estimate.status }}
+        {{ statusLabel }}
       </BBadge>
     </div>
+
+    <BAlert :model-value="finishArmed && !targetReached" variant="warning" class="mb-2 py-2 flex-shrink-0">
+      <strong>The target has not been reached.</strong> At this stage the estimate may be biased,
+      and its interval is wider than the ±{{ percent(estimate?.target) }} target. The stop rule
+      recommends finishing once the interval has stayed within the target; finishing now records
+      the estimate as it stands.
+      <span class="d-inline-flex gap-2 ms-2">
+        <BButton size="sm" variant="warning" class="py-0" :disabled="finishing" @click="finishMeasurement">
+          <BSpinner v-if="finishing" small class="me-1" />
+          Finish anyway
+        </BButton>
+        <BButton size="sm" variant="outline-secondary" class="py-0" :disabled="finishing" @click="finishArmed = false">
+          Keep reviewing
+        </BButton>
+      </span>
+    </BAlert>
+
+    <BAlert :model-value="finishError !== ''" variant="danger" dismissible class="mb-2 py-2 flex-shrink-0" @update:model-value="finishError = ''">
+      <strong>The measurement was not finished.</strong> {{ finishError }}
+    </BAlert>
 
     <BAlert :model-value="waitingMessage !== null" variant="warning" class="mb-2 py-2 flex-shrink-0">
       <BSpinner small class="me-2" />
@@ -407,6 +509,22 @@ onBeforeUnmount(() => {
 
       <div class="mt-auto pt-2 flex-shrink-0">
         <BButton
+          v-if="estimate?.can_resume"
+          variant="primary"
+          size="lg"
+          class="w-100 py-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm"
+          :disabled="resuming"
+          @click="continueRefining"
+        >
+          <BSpinner v-if="resuming" small />
+          <Icon v-else icon="material-symbols:play-arrow-rounded" class="fs-4" />
+          Continue Refining
+        </BButton>
+        <div v-if="estimate?.can_resume" class="text-muted small mt-2 text-center">
+          The estimate is complete. Continuing reviews more tiles in the same order and refines it.
+        </div>
+        <BButton
+          v-else
           variant="primary"
           size="lg"
           class="w-100 py-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm"
@@ -417,7 +535,7 @@ onBeforeUnmount(() => {
           {{ estimate && estimate.n_reviewed > 0 ? "Continue Reviewing" : "Start Reviewing" }}
         </BButton>
         <div
-          v-if="!canReview && reviewDisabledReason"
+          v-if="!estimate?.can_resume && !canReview && reviewDisabledReason"
           class="text-muted small mt-2 text-center"
         >
           {{ reviewDisabledReason }}
@@ -436,9 +554,11 @@ onBeforeUnmount(() => {
         <BCardBody class="p-4">
           <div class="d-flex align-items-center gap-2 mb-3">
             <Icon icon="material-symbols:monitoring" class="text-primary fs-3" />
-            <BCardTitle class="mb-0 fw-bold" title-tag="h5">Running Estimate</BCardTitle>
+            <BCardTitle class="mb-0 fw-bold" title-tag="h5">
+              {{ completed ? "Completed Estimate" : "Running Estimate" }}
+            </BCardTitle>
             <BBadge v-if="estimate" :variant="statusVariant" class="ms-auto text-capitalize">
-              {{ estimate.status }}
+              {{ statusLabel }}
             </BBadge>
           </div>
 
@@ -655,7 +775,9 @@ onBeforeUnmount(() => {
             animals, adjust the ones that are, and search the whole tile for animals the detector
             missed. Then press <kbd>Enter</kbd> to submit and load the next tile.
             Every box left on the tile is counted as an animal, so a tile with no animals is
-            submitted with no boxes. Reviewing stops when the interval reaches its target.
+            submitted with no boxes. Once the interval has stayed within its target, the page
+            recommends finishing; you decide when to finish. A completed estimate can be refined
+            further with <strong>Continue Refining</strong>.
           </BCardText>
           <BCardText v-if="estimate?.check_units" class="text-secondary mb-0">
             The review has two phases. In the <strong>detection check</strong>, the first

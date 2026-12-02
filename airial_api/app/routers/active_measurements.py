@@ -774,6 +774,131 @@ def create_terms(body: CreateTermsReq, active_measurement_id: int | UUID):
     }, 201
 
 
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+@activeMeasBp.post("/<int:active_measurement_id>/finish")
+@activeMeasBp.post("/<uuid:active_measurement_id>/finish")
+@login_required
+@permission_required("access")
+def finish(active_measurement_id: int | UUID):
+    """Finish an active measurement at the reviewer's request.
+
+    The estimate over the reviewed tiles is written as the final count and
+    interval. The stop rule only recommends finishing; this is where a
+    measurement with tiles left finishes. A tile served but not reviewed does
+    not count and is served first if the measurement is resumed.
+
+    Args:
+        active_measurement_id: Primary key of the active measurement.
+
+    Returns:
+        Tuple containing the serialized finished measurement and HTTP status
+        200.
+
+    Raises:
+        MeasurementBlocked: Without a proposal or a reviewed tile, or when
+            the measurement is finished already.
+
+    ---
+    parameters:
+      - name: active_measurement_id
+        in: path
+        required: true
+        schema:
+          oneOf:
+            - type: integer
+              example: 1
+            - type: string
+              format: uuid
+              example: "123e4567-e89b-12d3-a456-426614174000"
+        description: Primary key of the active measurement (integer ID or UUID).
+    responses:
+      200:
+        description: >
+          The measurement, with its final count and interval.
+      401:
+        description: Unauthorized.
+      404:
+        description: Active measurement not found.
+      409:
+        description: >
+          No proposal or no reviewed tile yet, or the measurement is finished
+          already.
+      500:
+        description: Database error.
+    """
+    measurement = base.get(ActiveMeasurement, active_measurement_id)
+    state = proposal_store.load(measurement)
+
+    finished = base.execute(
+        activemeasurement.finish_measurement,
+        measurement,
+        state,
+        lambda: proposal_store.vectors(measurement, cast(MeasurementState, state)),
+    )
+    proposal_store.release(measurement)
+    return finished.serialize(), 200
+
+
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+@activeMeasBp.post("/<int:active_measurement_id>/resume")
+@activeMeasBp.post("/<uuid:active_measurement_id>/resume")
+@login_required
+@permission_required("access")
+def resume(active_measurement_id: int | UUID):
+    """Resume a finished active measurement so review continues.
+
+    The final count and interval are cleared. Tiles are served in the same
+    order from where the review stopped, a tile served but not reviewed
+    first, so the estimate is the same as if it had never finished.
+
+    Args:
+        active_measurement_id: Primary key of the active measurement.
+
+    Returns:
+        Tuple containing the serialized measurement and HTTP status 200.
+
+    Raises:
+        MeasurementBlocked: When the measurement is not finished, or has no
+            tiles left to review.
+
+    ---
+    parameters:
+      - name: active_measurement_id
+        in: path
+        required: true
+        schema:
+          oneOf:
+            - type: integer
+              example: 1
+            - type: string
+              format: uuid
+              example: "123e4567-e89b-12d3-a456-426614174000"
+        description: Primary key of the active measurement (integer ID or UUID).
+    responses:
+      200:
+        description: The measurement, without a final count.
+      401:
+        description: Unauthorized.
+      404:
+        description: Active measurement not found.
+      409:
+        description: The measurement is not finished, or no tiles are left.
+      500:
+        description: Database error.
+    """
+    measurement = base.get(ActiveMeasurement, active_measurement_id)
+    resumed = base.execute(
+        activemeasurement.resume_measurement,
+        measurement,
+        proposal_store.load(measurement),
+    )
+    return resumed.serialize(), 200
+
+
 # ---------------------------------------------------------------------------------------------------------------------------
 # PATCH
 
