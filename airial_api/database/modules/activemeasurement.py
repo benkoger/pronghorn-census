@@ -27,7 +27,8 @@
 # generation that follows is the expected count shaped g^0.5, under which every
 # unit can be drawn and the reviewer looks for both false positives and false
 # negatives: the full review. The estimator takes each change of proposal as it
-# takes a refit.
+# takes a refit, except that the detection check is a warm-up: its tiles count
+# exactly, but its steps' estimates of the rest are left out of the average.
 #
 # A unit is served with draft boxes: the detector's boxes on it, as annotations
 # the reviewer keeps, moves or deletes, and adds to. What is on the unit when it
@@ -643,7 +644,9 @@ def _estimator(
     """The estimator after the measurement's reviewed units.
 
     Replayed from the stored proposals and the review log on every call, so
-    the result does not depend on which worker serves the request.
+    the result does not depend on which worker serves the request. The
+    detection check is a warm-up: its tiles count exactly and its steps are
+    left out of the average (see ais.estimator).
     """
     log = [
         LogRow(
@@ -665,6 +668,7 @@ def _estimator(
         vectors(),
         log,
         seed=measurement.random_seed,
+        check_units=check_units(measurement, state) or 0,
     )
 
 
