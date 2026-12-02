@@ -1,5 +1,6 @@
 .build-template:
   stage: build
+  image: quay.io/podman/stable
   tags:
     - building
   before_script:
