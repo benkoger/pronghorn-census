@@ -53,15 +53,8 @@ async function refreshEstimate() {
     return;
   }
 
-  refreshPreparation();
-  await loadEstimate();
-}
-
-// The estimate alone: the preparation does not change while tiles are reviewed
-async function loadEstimate() {
-  if (!pStore.CurrentSurvey) return;
-
   loadingEstimate.value = true;
+  refreshPreparation();
   try {
     const before = estimate.value;
     const now = await api.get<AbundanceEstimate>("active-measurements/estimate", {
@@ -88,7 +81,11 @@ function startReviewing() {
   adapter.value = new AbundanceAdapter({
     surveyUuid: pStore.CurrentSurvey.uuid,
     herdUnitId: pStore.CurrentHerdUnit?.herd_unit_id,
-    onWaiting: (message) => (waitingMessage.value = message),
+    onWaiting: (message) => {
+      waitingMessage.value = message;
+      // No tile follows the submit while the next one cannot be served
+      if (message !== null) refreshDueEstimate();
+    },
     onSubmitted: () => (estimateDue = true),
   });
   isReviewing.value = true;
@@ -111,12 +108,15 @@ const activeTile = ref<ReviewedArea | null>(null);
 // replay are not spent while the reviewer waits for the tile
 let estimateDue = false;
 
+function refreshDueEstimate() {
+  if (!estimateDue) return;
+  estimateDue = false;
+  refreshEstimate();
+}
+
 function onActiveCrop(item: VerifierItem) {
   activeTile.value = (item.rawItem as ReviewedArea) ?? null;
-  if (estimateDue) {
-    estimateDue = false;
-    loadEstimate();
-  }
+  refreshDueEstimate();
 }
 
 // The regressor's expected count of the tile. A small one reads <0.01, not 0.00, which would say
