@@ -123,6 +123,8 @@ include = ["app*", "database*"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
+# Keep local runs serial: pct_b has active_measurements/image_footprints rows that
+# contend on row locks under -n auto; CI passes -n auto against empty tables in test_seed.sql.
 addopts = "-ra -q"
 testpaths = ["testing"]
 pythonpath = ["."]

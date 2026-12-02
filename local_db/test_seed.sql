@@ -1,6 +1,10 @@
 --
 -- Airial Test Fixture Seed Data
 --
+-- Note: projectmanagement.active_measurements and core.image_footprints are
+-- intentionally kept empty here so parallel CI workers (`pytest -n auto`) do
+-- not contend on row locks during `bare_survey` / `bare_image` fixture cleanup.
+--
 DROP SCHEMA IF EXISTS "core" CASCADE;
 DROP SCHEMA IF EXISTS "projectmanagement" CASCADE;
 DROP SCHEMA IF EXISTS "usermanagement" CASCADE;

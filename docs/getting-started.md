@@ -168,6 +168,8 @@ cd airial_api
 uv run pytest testing
 ```
 
+> **Note:** Local test runs execute serially by default. `local_db/pct_b` includes pre-existing `active_measurements` and `image_footprints` rows that test fixtures (`bare_survey`, `bare_image`) delete inside open rollback transactions; running with `pytest -n auto` against `pct_b` can hit PostgreSQL's 5s `statement_timeout` due to row-lock contention on slower hosts. CI runs in parallel (`-n auto`) against `local_db/test_seed.sql`, where those tables start empty.
+
 ---
 
 ## 5. Helpful Commands
