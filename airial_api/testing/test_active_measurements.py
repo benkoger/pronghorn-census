@@ -10,6 +10,8 @@
 # Cache keys written by the routes are dropped after each test.
 
 import io
+from functools import lru_cache
+from typing import Any, ClassVar
 from uuid import uuid4
 
 import numpy as np
@@ -57,11 +59,21 @@ def _sql(statement: str, params: dict | None = None) -> None:
     base.execute(run)
 
 
+@lru_cache(maxsize=1)
+def _sample_source_jpeg() -> bytes:
+    """Encodes the sample 8256x5504 JPEG payload once per worker process."""
+    buf = io.BytesIO()
+    PILImage.new("RGB", IMAGE_SIZE, color="olive").save(buf, format="JPEG", quality=30)
+    return buf.getvalue()
+
+
 class MeasurementFixtures(APITester):
     """The survey without a measurement, then with one, its tiles and its first generation.
 
     Shared with the survey map's tests; pytest collects only the classes named Test*.
     """
+
+    _SAMPLE_IMAGE_CACHE: ClassVar[dict[str, Any] | None] = None
 
     @pytest.fixture
     def bare_survey(self, auth_client):
@@ -123,10 +135,14 @@ class MeasurementFixtures(APITester):
     @pytest.fixture
     def source_image(self, auth_client):
         """The sample image's bytes in the mocked bucket, at its declared size."""
-        img = auth_client.get(f"/api/v1/images/{IMAGE_UUID}").get_json()
-        buf = io.BytesIO()
-        PILImage.new("RGB", IMAGE_SIZE, color="olive").save(buf, format="JPEG", quality=30)
-        self.s3.put_object(Bucket=self.bucket_name, Key=img["img_key"], Body=buf.getvalue())
+        if MeasurementFixtures._SAMPLE_IMAGE_CACHE is None:
+            MeasurementFixtures._SAMPLE_IMAGE_CACHE = auth_client.get(
+                f"/api/v1/images/{IMAGE_UUID}"
+            ).get_json()
+        img = dict(MeasurementFixtures._SAMPLE_IMAGE_CACHE)
+        self.s3.put_object(
+            Bucket=self.bucket_name, Key=img["img_key"], Body=_sample_source_jpeg()
+        )
         return img
 
 
@@ -641,6 +657,9 @@ class TestActiveMeasurements(MeasurementFixtures):
             assert est["show_fraction"] == am.SHOW_FRACTION
             for key in ("count", "ci_lower", "ci_upper", "phase", "figures_from"):
                 assert est[key] is None
+
+class TestActiveMeasurementUnits:
+    """Pure unit tests for active measurement helpers without DB/Flask fixtures."""
 
     def test_preparation_steps(self):
         """Verify preparation steps parsing and completion status logic."""
