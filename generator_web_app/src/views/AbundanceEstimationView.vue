@@ -81,8 +81,12 @@ function startReviewing() {
   adapter.value = new AbundanceAdapter({
     surveyUuid: pStore.CurrentSurvey.uuid,
     herdUnitId: pStore.CurrentHerdUnit?.herd_unit_id,
-    onWaiting: (message) => (waitingMessage.value = message),
-    onSubmitted: () => refreshEstimate(),
+    onWaiting: (message) => {
+      waitingMessage.value = message;
+      // No tile follows the submit while the next one cannot be served
+      if (message !== null) refreshDueEstimate();
+    },
+    onSubmitted: () => (estimateDue = true),
   });
   isReviewing.value = true;
 }
@@ -100,8 +104,19 @@ async function onVerifierDone() {
 const switchNotice = ref(false);
 const activeTile = ref<ReviewedArea | null>(null);
 
+// Set by a submit; the estimate is refreshed once the next tile is on screen, so its seconds of
+// replay are not spent while the reviewer waits for the tile
+let estimateDue = false;
+
+function refreshDueEstimate() {
+  if (!estimateDue) return;
+  estimateDue = false;
+  refreshEstimate();
+}
+
 function onActiveCrop(item: VerifierItem) {
   activeTile.value = (item.rawItem as ReviewedArea) ?? null;
+  refreshDueEstimate();
 }
 
 // The regressor's expected count of the tile. A small one reads <0.01, not 0.00, which would say
