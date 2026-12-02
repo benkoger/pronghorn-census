@@ -1,7 +1,33 @@
-build:api:testing:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "indev"
+.build-template:
+  stage: build
+  tags:
+    - building
+  before_script:
+    - echo "$GHCR_TOKEN" | podman login ghcr.io -u "$GHCR_USER" --password-stdin
+  script:
+    - podman build ${BUILD_ARGS} -f ${DOCKERFILE} -t ghcr.io/${GHCR_USER,,}/${IMAGE_NAME}:${IMAGE_TAG} .
+    - podman push ghcr.io/${GHCR_USER,,}/${IMAGE_NAME}:${IMAGE_TAG}
+  parallel:
+    matrix:
+      - IMAGE_NAME: pronghorn-api
+        DOCKERFILE: production.airial.containerfile
+        BUILD_ARGS: ""
+      - IMAGE_NAME: pronghorn-webapp
+        DOCKERFILE: production.prongwebapp.containerfile
+        BUILD_ARGS: "--build-arg VITE_API_URL_ARG=${TARGET_API_URL}"
 
-build:api:production:
+build:testing:
+  extends: .build-template
+  variables:
+    IMAGE_TAG: testing
+    TARGET_API_URL: $VITE_API_URL_TESTING
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "indev"
+
+build:production:
+  extends: .build-template
+  variables:
+    IMAGE_TAG: latest
+    TARGET_API_URL: $VITE_API_URL
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
