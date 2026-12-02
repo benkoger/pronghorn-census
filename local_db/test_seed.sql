@@ -21,7 +21,7 @@ COPY usermanagement.roles (role_id, name, created, modified, uuid) FROM stdin;
 COPY usermanagement.users (user_id, username, external_auth_id, external_auth_provider, status, created, modified, last_login, locale, uuid, email, password_hash, default_org_id) FROM stdin;
 0	NO_USER	\N	\N	\N	2025-10-15 20:25:38.800639+00	2025-10-15 20:25:38.800639+00	\N	\N	41b27420-292e-4301-835b-d007bbc4533e	\N	\N	0
 1	Tuser	\N	manual-token	active	2025-10-17 19:17:04.832213+00	2026-05-07 18:02:18.147225+00	2026-09-21 15:00:26.170425+00	en-us	c1b7cceb-56ab-49a3-aac4-196ac278bdf3	tester@local.host	scrypt:32768:8:1$q5Y9NMLsG0sBNASo$30c67d5eb5e6d327ccdc893274a7fbd2f8fa4c531f97e23b074e20b6f8e2f30af23de885e0b81cf9b7de8aae33428027245cc056314534a5fd7e83d1c846d7ba	1
-3	Mlance	107773624645030566024	google	active	2026-03-04 16:06:37.602435+00	2026-04-07 15:47:34.387219+00	2026-04-07 21:47:34+00	\N	87419fa1-eb56-4f11-af48-e737580c65d8	michaelbraydenlance@gmail.com	\N	1
+3	annotator	000000000000000000001	google	active	2026-03-04 16:06:37.602435+00	2026-04-07 15:47:34.387219+00	2026-04-07 21:47:34+00	\N	a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d	annotator@example.com	\N	1
 \.
 
 COPY usermanagement.organizations (organization_id, name, logo_url, created, modified, uuid) FROM stdin;

@@ -21,9 +21,15 @@ _fake_server = fakeredis.FakeServer()
 _fake_redis_instances: dict[str, fakeredis.FakeRedis] = {}
 
 
-def _fake_from_url(url: str, **kwargs):
+def _fake_from_url(url: str, **kwargs: Any) -> fakeredis.FakeRedis:
     if url not in _fake_redis_instances:
-        _fake_redis_instances[url] = fakeredis.FakeRedis(server=_fake_server)
+        db = kwargs.get("db")
+        if db is None:
+            db = redis.connection.parse_url(url).get("db")
+        _fake_redis_instances[url] = fakeredis.FakeRedis(
+            server=_fake_server,
+            db=int(db) if db is not None else 0,
+        )
     return _fake_redis_instances[url]
 
 
