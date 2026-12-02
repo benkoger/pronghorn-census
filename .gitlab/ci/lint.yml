@@ -1,0 +1,17 @@
+lint:api:
+  stage: lint
+  image: ghcr.io/astral-sh/uv:python3.13-trixie-slim
+  variables:
+    UV_CACHE_DIR: "${CI_PROJECT_DIR}/.uv-cache"
+  cache:
+    key:
+      prefix: ruff-${CI_RUNNER_EXECUTABLE_ARCH}
+      files:
+        - airial_api/pyproject.toml
+    paths:
+      - .uv-cache/
+      - airial_api/.ruff_cache/
+  script:
+    - cd airial_api
+    - uvx ruff check app/ database/ testing/
+
