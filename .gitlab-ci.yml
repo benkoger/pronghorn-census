@@ -124,7 +124,7 @@ test:api:
         uv sync --frozen --no-install-project
       fi
     - mkdir -p reports
-    - uv run --no-sync pytest -v --cov=app/routers --cov-report=term-missing --cov-report=xml:reports/coverage.xml --junitxml=reports/junit.xml testing/
+    - uv run --no-sync pytest -v  -n auto --maxprocesses=4 --dist worksteal --cov=app/routers --cov-report=term-missing --cov-report=xml:reports/coverage.xml --junitxml=reports/junit.xml testing/
   coverage: '/TOTAL\s+\d+\s+\d+\s+(\d+%)/'
   artifacts:
     when: always
