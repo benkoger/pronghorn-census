@@ -1,6 +1,7 @@
 """Integration and unit tests for the Authentication API endpoints."""
 
-from collections.abc import Generator
+import re
+from collections.abc import Generator, Iterator
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -57,123 +58,55 @@ _BULK_IMPORT_PAYLOAD: dict[str, Any] = {
     ],
 }
 
-# Endpoints protected by @login_required + (@permission_required or @roles_required).
-PROTECTED_ENDPOINTS: list[tuple[str, str]] = [
-    ("GET", "/api/v1/active-measurements/next-unit"),
-    ("GET", "/api/v1/active-measurements/estimate"),
-    ("GET", "/api/v1/active-measurements/status"),
-    ("GET", "/api/v1/active-measurements/tiles"),
-    ("GET", "/api/v1/active-measurements/1/proposals"),
-    ("GET", "/api/v1/active-measurements/1"),
-    ("GET", "/api/v1/active-measurements/1/am-units"),
-    ("POST", "/api/v1/active-measurements"),
-    ("POST", "/api/v1/active-measurements/tiles"),
-    ("POST", "/api/v1/active-measurements/1/proposals"),
-    ("POST", "/api/v1/active-measurements/1/terms"),
-    ("PATCH", "/api/v1/active-measurements/1"),
-    ("DELETE", "/api/v1/active-measurements/1"),
-    ("GET", "/api/v1/am-units/1"),
-    ("POST", "/api/v1/am-units"),
-    ("PATCH", "/api/v1/am-units/1"),
-    ("DELETE", "/api/v1/am-units/1"),
-    ("POST", "/api/v1/annotations"),
-    ("POST", "/api/v1/annotations/bulk-import"),
-    ("PATCH", "/api/v1/annotations/1"),
-    ("PATCH", "/api/v1/annotations/bulk-update"),
-    ("DELETE", "/api/v1/annotations/1"),
-    ("DELETE", "/api/v1/annotations/bulk-delete"),
-    ("GET", "/api/v1/autocropper/batch"),
-    ("POST", "/api/v1/autocropper"),
-    ("GET", "/api/v1/verifier/area-needing-reviewed"),
-    ("GET", "/api/v1/verifier/needing-reviewed"),
-    ("GET", "/api/v1/herd-units/1"),
-    ("GET", "/api/v1/herd-units/1/surveys"),
-    ("POST", "/api/v1/herd-units"),
-    ("DELETE", "/api/v1/herd-units/1"),
-    ("GET", "/api/v1/image-footprints/1"),
-    ("POST", "/api/v1/image-footprints"),
-    ("PATCH", "/api/v1/image-footprints/1"),
-    ("DELETE", "/api/v1/image-footprints/1"),
-    ("GET", "/api/v1/image-metadata/1"),
-    ("POST", "/api/v1/image-metadata"),
-    ("PATCH", "/api/v1/image-metadata/1"),
-    ("DELETE", "/api/v1/image-metadata/1"),
-    ("GET", "/api/v1/images/1047"),
-    ("GET", "/api/v1/images/1047/predictions"),
-    ("GET", "/api/v1/images/1047/metadata"),
-    ("GET", "/api/v1/images/1047/footprints"),
-    ("GET", "/api/v1/images/1047/annotations"),
-    ("POST", "/api/v1/images"),
-    ("POST", "/api/v1/images/presigned-get-url"),
-    ("POST", "/api/v1/images/presigned-put-url"),
-    ("POST", "/api/v1/images/create-multipart-upload"),
-    ("POST", "/api/v1/images/complete-multipart-upload"),
-    ("POST", "/api/v1/images/abort-multipart-upload"),
-    ("POST", "/api/v1/images/prediction_crops"),
-    ("PATCH", "/api/v1/images/1047"),
-    ("PATCH", "/api/v1/images/close-user-images"),
-    ("DELETE", "/api/v1/images/1047"),
-    ("POST", "/api/v1/labels"),
-    ("DELETE", "/api/v1/labels/1"),
-    ("GET", "/api/v1/models/1"),
-    ("GET", "/api/v1/models/1/json"),
-    ("GET", "/api/v1/models/1/json/train"),
-    ("GET", "/api/v1/models/1/json/val"),
-    ("GET", "/api/v1/models/1/weights"),
-    ("GET", "/api/v1/models/1/config"),
-    ("GET", "/api/v1/models/1/readme"),
-    ("GET", "/api/v1/models/1/schema"),
-    ("POST", "/api/v1/models"),
-    ("POST", "/api/v1/models/1/train"),
-    ("POST", "/api/v1/models/1/val"),
-    ("POST", "/api/v1/models/1/weights"),
-    ("POST", "/api/v1/models/1/readme"),
-    ("PUT", "/api/v1/models/1"),
-    ("PUT", "/api/v1/models/1/train"),
-    ("PUT", "/api/v1/models/1/val"),
-    ("POST", "/api/v1/models/1/config"),
-    ("PATCH", "/api/v1/models/1"),
-    ("DELETE", "/api/v1/models/1"),
-    ("POST", "/api/v1/organizations"),
-    ("GET", "/api/v1/predictions"),
-    ("GET", "/api/v1/predictions/1"),
-    ("POST", "/api/v1/predictions"),
-    ("GET", "/api/v1/projects"),
-    ("GET", "/api/v1/projects/1"),
-    ("GET", "/api/v1/projects/1/models"),
-    ("GET", "/api/v1/projects/1/herd-units"),
-    ("GET", "/api/v1/projects/1/surveys"),
-    ("GET", "/api/v1/projects/1/schemas"),
-    ("POST", "/api/v1/projects"),
-    ("DELETE", "/api/v1/projects/1"),
-    ("GET", "/api/v1/reviewed-area"),
-    ("GET", "/api/v1/reviewed-area/1"),
-    ("GET", "/api/v1/reviewed-area/1/annotations"),
-    ("POST", "/api/v1/reviewed-area/presigned-get-url"),
-    ("PATCH", "/api/v1/reviewed-area/1"),
-    ("PATCH", "/api/v1/reviewed-area/1/set-reviewed"),
-    ("GET", "/api/v1/roles"),
-    ("GET", "/api/v1/roles/1"),
-    ("GET", "/api/v1/schemas/1/labels"),
-    ("GET", "/api/v1/schemas/1/models"),
-    ("POST", "/api/v1/schemas"),
-    ("DELETE", "/api/v1/schemas/1"),
-    ("GET", "/api/v1/survey-maps/footprints"),
-    ("GET", "/api/v1/survey-maps/detections"),
-    ("GET", "/api/v1/survey-maps/overlay"),
-    ("GET", "/api/v1/survey-maps/image-crops"),
-    ("GET", "/api/v1/surveys/1"),
-    ("GET", "/api/v1/surveys/1/annotations"),
-    ("GET", "/api/v1/surveys/1/herd-units"),
-    ("GET", "/api/v1/surveys/1/images"),
-    ("GET", "/api/v1/surveys/1/annotated_images"),
-    ("POST", "/api/v1/surveys"),
-    ("PATCH", "/api/v1/surveys/1"),
-    ("DELETE", "/api/v1/surveys/1"),
-    ("GET", "/api/v1/users"),
-    ("POST", "/api/v1/users"),
-    ("PATCH", "/api/v1/users/set-active-organization"),
-]
+# Intentionally public or non-API routes excluded from the 401 sweep.
+PUBLIC_ENDPOINTS: set[tuple[str, str]] = {
+    ("GET", "/static/<path:filename>"),
+    ("GET", "/api/v1/healthcheck"),
+    ("GET", "/api/v1/bootstrapped"),
+    ("GET", "/api/v1/users/check-auth"),
+    ("POST", "/api/v1/authenticate"),
+    ("GET", "/api/v1/authorize/<string:provider>"),
+    ("GET", "/api/v1/callback/<string:provider>"),
+    ("POST", "/api/v1/users/super-user"),
+    ("GET", "/api/v1/images/prediction_crops/<string:prediction_id>"),
+}
+
+_DUMMY_UUID = "00000000-0000-4000-8000-000000000001"
+
+
+def _format_rule_path(rule_str: str) -> str:
+    """Replace Flask URL converter placeholders with valid dummy path segments.
+
+    Args:
+        rule_str (str): Raw URL rule string from ``app.url_map``.
+
+    Returns:
+        str: Concrete request path matching the rule's parameter converters.
+    """
+    path = re.sub(r"<int:[^>]+>", "1", rule_str)
+    path = re.sub(r"<uuid:[^>]+>", _DUMMY_UUID, path)
+    return re.sub(r"<[^>]+>", "test", path)
+
+
+def all_protected_routes(app: Flask) -> Iterator[tuple[str, str]]:
+    """Yield ``(method, path)`` for all non-public routes registered on ``app``.
+
+    Args:
+        app (Flask): Configured Flask application instance.
+
+    Yields:
+        tuple[str, str]: HTTP method and concrete request path for each protected route.
+    """
+    seen: set[tuple[str, str]] = set()
+    for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
+        for method in sorted((rule.methods or set()) - {"HEAD", "OPTIONS"}):
+            if (method, rule.rule) in PUBLIC_ENDPOINTS:
+                continue
+            route = (method, _format_rule_path(rule.rule))
+            if route not in seen:
+                seen.add(route)
+                yield route
+
 
 # Endpoints where @permission_required("access") or explicit check_permission
 # resolves a resource identifier in check_exist and queries SpiceDB.
@@ -591,26 +524,31 @@ class TestAuthenticate(APITester):
 
         yield client
 
-    @pytest.mark.parametrize("method, path", PROTECTED_ENDPOINTS)
     def test_unauthenticated_protected_endpoints(
-        self, client: FlaskClient, method: str, path: str
+        self, client: FlaskClient, app: Flask
     ) -> None:
-        """Verify protected endpoints reject unauthenticated requests with 401.
+        """Verify all non-public endpoints reject unauthenticated requests with 401.
 
         Args:
             client (FlaskClient): Unauthenticated test client fixture.
-            method (str): HTTP method to issue.
-            path (str): Target endpoint path.
+            app (Flask): Flask application fixture providing ``url_map``.
         """
-        payload = (
-            _BULK_IMPORT_EMPTY_PAYLOAD
-            if path == "/api/v1/annotations/bulk-import"
-            else None
-        )
-        response = client.open(path, method=method, json=payload)
-        assert response.status_code == 401, (
-            f"{method} {path} returned {response.status_code}, expected 401"
-        )
+        routes = list(all_protected_routes(app))
+        assert routes, "Expected protected routes in app.url_map"
+
+        failures: list[str] = []
+        for method, path in routes:
+            payload = (
+                _BULK_IMPORT_EMPTY_PAYLOAD
+                if path == "/api/v1/annotations/bulk-import"
+                else None
+            )
+            response = client.open(path, method=method, json=payload)
+            if response.status_code != 401:
+                failures.append(
+                    f"{method} {path} returned {response.status_code}, expected 401"
+                )
+        assert not failures, "\n".join(failures)
 
     @pytest.mark.parametrize("method, path, payload", SPICEDB_PERMISSION_ENDPOINTS)
     def test_spicedb_permission_denied(
