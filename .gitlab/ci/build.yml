@@ -1,0 +1,29 @@
+.build-template:
+  stage: build
+  tags:
+    - building
+  before_script:
+    - echo "$GHCR_TOKEN" | podman login ghcr.io -u "$GHCR_USER" --password-stdin
+  script:
+    - podman build -f ${DOCKERFILE} -t ghcr.io/${GHCR_USER,,}/${IMAGE_NAME}:${IMAGE_TAG} .
+    - podman push ghcr.io/${GHCR_USER,,}/${IMAGE_NAME}:${IMAGE_TAG}
+  parallel:
+    matrix:
+      - IMAGE_NAME: pronghorn-api
+        DOCKERFILE: production.airial.containerfile
+      - IMAGE_NAME: pronghorn-webapp
+        DOCKERFILE: production.prongwebapp.containerfile
+
+build:testing:
+  extends: .build-template
+  variables:
+    IMAGE_TAG: testing
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "indev"
+
+build:production:
+  extends: .build-template
+  variables:
+    IMAGE_TAG: latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

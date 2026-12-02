@@ -3,7 +3,9 @@
 // ---------------------------------------------------------------------------------------------------------------------------
 
 export const API_BASE: string =
-  import.meta.env.VITE_API_URL || "https://pronghorn-count.arcc.uwyo.edu/api/v1";
+  (typeof window !== "undefined" && window.__ENV__?.VITE_API_URL) ||
+  import.meta.env.VITE_API_URL ||
+  "https://pronghorn-count.arcc.uwyo.edu/api/v1";
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Core Request Dispatcher
