@@ -171,3 +171,15 @@ cd generator_web_app && npm run type-check
 # Stop all containers
 podman compose -f development.compose.yml down
 ```
+
+---
+
+## 5. Bug Tracking & Branch Workflow
+
+Bugs discovered during feature or test work are tracked separately from unrelated branches:
+
+1. Create a GitLab issue (`glab issue create --label "Bug" ...`) describing the symptom, root cause, and expected behavior.
+2. Branch fixes off `origin/indev` (e.g., `fix/<short-description>`) rather than bundling them into unrelated feature/test branches.
+3. Open a Merge Request targeting `indev` (`glab mr create --target-branch indev ...`) referencing the issue (`Closes #<issue_id>`).
+
+For AI coding assistant guidelines on handling discovered bugs, see [AGENTS.md](../AGENTS.md#9-discovered-bug--issue-tracking-workflow).
