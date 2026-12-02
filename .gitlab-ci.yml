@@ -119,9 +119,10 @@ test:api:
     - PGPASSWORD="$DB_PASS" psql -h db -U "$DB_USER" -d "$DB_NAME" -q -v ON_ERROR_STOP=1 -f local_db/test_seed.sql
   script:
     - cd airial_api
+    - uv lock --check
     - |
       if [ ! -d .venv ]; then
-        uv sync --frozen --no-install-project
+        uv sync --locked --no-install-project
       fi
     - mkdir -p reports
     - uv run --no-sync pytest -v  -n auto --maxprocesses=4 --dist worksteal --cov=app/routers --cov-report=term-missing --cov-report=xml:reports/coverage.xml --junitxml=reports/junit.xml testing/
