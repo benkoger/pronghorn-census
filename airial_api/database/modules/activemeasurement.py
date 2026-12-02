@@ -11,6 +11,8 @@
 #   get_recent_measurement(survey)    -> the survey's current measurement
 #   get_preparation(survey)           -> what has been prepared so far
 #   next_unit(measurement, state, ...)     -> Keyring of the next reviewed area
+#   upcoming_unit(measurement, state)      -> id of the reviewed area after it;
+#                                        records nothing
 #   live_estimate(measurement, state, ...) -> running count and interval so far
 #   create_tiles(survey)              -> the tiles, as reviewed areas of type
 #                                        'active measurement'
@@ -25,7 +27,8 @@
 # generation that follows is the expected count shaped g^0.5, under which every
 # unit can be drawn and the reviewer looks for both false positives and false
 # negatives: the full review. The estimator takes each change of proposal as it
-# takes a refit.
+# takes a refit, except that the detection check is a warm-up: its tiles count
+# exactly, but its steps' estimates of the rest are left out of the average.
 #
 # A unit is served with draft boxes: the detector's boxes on it, as annotations
 # the reviewer keeps, moves or deletes, and adds to. What is on the unit when it
@@ -199,22 +202,20 @@ def get_proposals(
     return [_proposal(row) for row in get_generations(cursor, db, measurement)]
 
 
-def detector_expectation(
+def count_unit_boxes(
     cursor: Cursor[Any],
     db: "Database",
     measurement: ActiveMeasurement,
     reviewed_area_id: int,
     threshold: float,
-) -> tuple[float, int]:
-    """Calculate the detector's expected count of a unit.
+) -> int:
+    """Count the detector's boxes on a unit scoring at or above `threshold`.
 
-    The sum of its boxes' scores at or above `threshold`, and the number of
-    those boxes. A box belongs to the unit its center lies on, as when it is
-    drafted.
+    A box belongs to the unit its center lies on, as when it is drafted.
     """
     detector = get_detection_model(cursor, db, measurement.survey_id)
     stmt = sql.SQL("""
-        SELECT COALESCE(SUM(p.score), 0.0), COUNT(*)
+        SELECT COUNT(*)
         FROM core.reviewed_area t
         JOIN core.predictions p ON p.image_id = t.image_id
         JOIN projectmanagement.labels l ON l.label = p.label
@@ -237,8 +238,8 @@ def detector_expectation(
             "threshold": threshold,
         },
     )
-    total, n_boxes = cursor.fetchone() or (0.0, 0)
-    return float(total), int(n_boxes)
+    row = cursor.fetchone()
+    return int(row[0]) if row else 0
 
 
 def draft_threshold(
@@ -643,7 +644,9 @@ def _estimator(
     """The estimator after the measurement's reviewed units.
 
     Replayed from the stored proposals and the review log on every call, so
-    the result does not depend on which worker serves the request.
+    the result does not depend on which worker serves the request. The
+    detection check is a warm-up: its tiles count exactly and its steps are
+    left out of the average (see ais.estimator).
     """
     log = [
         LogRow(
@@ -665,7 +668,42 @@ def _estimator(
         vectors(),
         log,
         seed=measurement.random_seed,
+        check_units=check_units(measurement, state) or 0,
     )
+
+
+def upcoming_unit(
+    cursor: Cursor[Any],
+    db: "Database",
+    measurement: ActiveMeasurement,
+    state: MeasurementState | None,
+) -> int | None:
+    """Returns the reviewed_area_id of the first unit not served yet.
+
+    A read of the serving order: no unit is recorded and nothing is drafted,
+    so looking ahead leaves the sample as it was.
+
+    Returns:
+        The reviewed_area_id, or None when no further unit is known: the
+        measurement is finished or about to be, has no proposal, or is
+        waiting for a refit.
+    """
+    if state is None or measurement.final_count is not None:
+        return None
+
+    cursor.row_factory = tuple_row
+    cursor.execute(
+        sql.SQL("""
+            SELECT COUNT(*) FROM core.am_units
+            WHERE active_measurement_id = %(id)s;
+        """),
+        {"id": measurement.active_measurement_id},
+    )
+    n_served = cursor.fetchone()[0]
+
+    if _exhausted(state, n_served) or n_served >= len(state.order):
+        return None
+    return state.order[n_served]
 
 
 def _target_fraction(measurement: ActiveMeasurement) -> float | None:
