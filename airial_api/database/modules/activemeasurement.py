@@ -11,7 +11,11 @@
 #   get_recent_measurement(survey)    -> the survey's current measurement
 #   get_preparation(survey)           -> what has been prepared so far
 #   next_unit(measurement, state, ...)     -> Keyring of the next reviewed area
+#   upcoming_unit(measurement, state)      -> id of the reviewed area after it;
+#                                        records nothing
 #   live_estimate(measurement, state, ...) -> running count and interval so far
+#   finish_measurement(measurement, ...)   -> the reviewer's finish
+#   resume_measurement(measurement, state) -> a finished measurement reopened
 #   create_tiles(survey)              -> the tiles, as reviewed areas of type
 #                                        'active measurement'
 #
@@ -19,13 +23,18 @@
 # the review log where its value is needed: at the stop-rule checks and for the
 # live estimate. Nothing is held between requests, so every worker agrees.
 #
+# The stop rule recommends; the reviewer finishes. The step at which it was
+# first met is recomputed from the review log, so nothing about it is stored.
+# A measurement finishes by itself only when its tiles run out.
+#
 # The review has two phases. Generation 0 is sharpened (the expected count to
 # the fourth), so the first units are the ones most likely to hold animals and
 # the reviewer confirms the detector's boxes: the detection check. The
 # generation that follows is the expected count shaped g^0.5, under which every
 # unit can be drawn and the reviewer looks for both false positives and false
 # negatives: the full review. The estimator takes each change of proposal as it
-# takes a refit.
+# takes a refit, except that the detection check is a warm-up: its tiles count
+# exactly, but its steps' estimates of the rest are left out of the average.
 #
 # A unit is served with draft boxes: the detector's boxes on it, as annotations
 # the reviewer keeps, moves or deletes, and adds to. What is on the unit when it
@@ -104,6 +113,8 @@ DETECTION_CHECK = "detection check"
 FULL_REVIEW = "full review"
 # The estimate's status for a survey that has no measurement yet.
 NOT_PREPARED = "not prepared"
+# Preparation steps reviewing can start without.
+OPTIONAL_STEPS = ("terms",)
 Z95 = 1.959963985
 
 # The proposal vector of every generation, oldest first.
@@ -197,22 +208,20 @@ def get_proposals(
     return [_proposal(row) for row in get_generations(cursor, db, measurement)]
 
 
-def detector_expectation(
+def count_unit_boxes(
     cursor: Cursor[Any],
     db: "Database",
     measurement: ActiveMeasurement,
     reviewed_area_id: int,
     threshold: float,
-) -> tuple[float, int]:
-    """Calculate the detector's expected count of a unit.
+) -> int:
+    """Count the detector's boxes on a unit scoring at or above `threshold`.
 
-    The sum of its boxes' scores at or above `threshold`, and the number of
-    those boxes. A box belongs to the unit its center lies on, as when it is
-    drafted.
+    A box belongs to the unit its center lies on, as when it is drafted.
     """
     detector = get_detection_model(cursor, db, measurement.survey_id)
     stmt = sql.SQL("""
-        SELECT COALESCE(SUM(p.score), 0.0), COUNT(*)
+        SELECT COUNT(*)
         FROM core.reviewed_area t
         JOIN core.predictions p ON p.image_id = t.image_id
         JOIN projectmanagement.labels l ON l.label = p.label
@@ -235,8 +244,8 @@ def detector_expectation(
             "threshold": threshold,
         },
     )
-    total, n_boxes = cursor.fetchone() or (0.0, 0)
-    return float(total), int(n_boxes)
+    row = cursor.fetchone()
+    return int(row[0]) if row else 0
 
 
 def draft_threshold(
@@ -363,6 +372,16 @@ def _measurement_detail(status: dict) -> str:
     return ", ".join(parts)
 
 
+def _terms_detail(status: dict) -> str:
+    terms = status.get("terms")
+    if not terms:
+        return "Survey terms posted"
+    return (
+        f"habitable area {terms['habitable_area_m2'] / 1e6:,.0f} km², "
+        f"{terms['transects']:,} transects"
+    )
+
+
 def _proposal_detail(status: dict) -> str:
     proposal = status.get("proposal")
     if not proposal:
@@ -378,10 +397,11 @@ def preparation_steps(status: dict) -> list[dict]:
 
     Each step indicates whether it is done and, once done, where its piece came
     from: the detector, the images georeferenced, the tiles, the measurement's
-    settings and the proposal's expected total.
+    settings, the proposal's expected total and the survey terms.
 
     A step is done when its process has run; the sentences do not say how
-    many images succeeded.
+    many images succeeded. An optional step is not needed to start reviewing:
+    without the terms, the estimate is a count without an abundance.
     """
     steps = [
         (
@@ -420,6 +440,13 @@ def preparation_steps(status: dict) -> list[dict]:
             _proposal_detail(status),
             "Waiting for the sampling proposal",
         ),
+        (
+            "terms",
+            "Survey terms",
+            status.get("terms") is not None,
+            _terms_detail(status),
+            "Not posted; the estimate is a count without an abundance",
+        ),
     ]
 
     return [
@@ -427,6 +454,7 @@ def preparation_steps(status: dict) -> list[dict]:
             "key": key,
             "label": label,
             "done": done,
+            "optional": key in OPTIONAL_STEPS,
             "detail": said if done else unsaid,
         }
         for key, label, done, said, unsaid in steps
@@ -622,7 +650,9 @@ def _estimator(
     """The estimator after the measurement's reviewed units.
 
     Replayed from the stored proposals and the review log on every call, so
-    the result does not depend on which worker serves the request.
+    the result does not depend on which worker serves the request. The
+    detection check is a warm-up: its tiles count exactly and its steps are
+    left out of the average (see ais.estimator).
     """
     log = [
         LogRow(
@@ -644,7 +674,42 @@ def _estimator(
         vectors(),
         log,
         seed=measurement.random_seed,
+        check_units=check_units(measurement, state) or 0,
     )
+
+
+def upcoming_unit(
+    cursor: Cursor[Any],
+    db: "Database",
+    measurement: ActiveMeasurement,
+    state: MeasurementState | None,
+) -> int | None:
+    """Returns the reviewed_area_id of the first unit not served yet.
+
+    A read of the serving order: no unit is recorded and nothing is drafted,
+    so looking ahead leaves the sample as it was.
+
+    Returns:
+        The reviewed_area_id, or None when no further unit is known: the
+        measurement is finished or about to be, has no proposal, or is
+        waiting for a refit.
+    """
+    if state is None or measurement.final_count is not None:
+        return None
+
+    cursor.row_factory = tuple_row
+    cursor.execute(
+        sql.SQL("""
+            SELECT COUNT(*) FROM core.am_units
+            WHERE active_measurement_id = %(id)s;
+        """),
+        {"id": measurement.active_measurement_id},
+    )
+    n_served = cursor.fetchone()[0]
+
+    if _exhausted(state, n_served) or n_served >= len(state.order):
+        return None
+    return state.order[n_served]
 
 
 def _target_fraction(measurement: ActiveMeasurement) -> float | None:
@@ -694,10 +759,19 @@ def _min_samples(measurement: ActiveMeasurement) -> int:
     return max(100, 2 * max(measurement.retraining_cadence, 1))
 
 
-def _target_met(measurement: ActiveMeasurement, estimator: Estimator) -> bool:
-    """True once the interval has stayed at or below target for PERSISTENCE."""
+def stop_recommended_at(
+    measurement: ActiveMeasurement, estimator: Estimator
+) -> int | None:
+    """Returns the step at which the stop rule was first met, or None.
+
+    The rule is met once the interval has stayed at or below target for
+    PERSISTENCE units, checked every `_check_every` units after the minimum
+    sample and MIN_FRACTION of the units. It is read from the replayed log,
+    so it stays met as review continues, and an edit to an earlier tile can
+    move it.
+    """
     if (target := _target_fraction(measurement)) is None:
-        return False
+        return None
 
     check_every = _check_every(measurement)
     min_samples = _min_samples(measurement)
@@ -718,9 +792,9 @@ def _target_met(measurement: ActiveMeasurement, estimator: Estimator) -> bool:
 
         first_below = row.step if first_below is None else first_below
         if row.step - first_below >= PERSISTENCE:
-            return True
+            return row.step
 
-    return False
+    return None
 
 
 def _finite(value: float | None) -> float:
@@ -948,6 +1022,10 @@ def next_unit(
     linked to the unit served before it, and drafts the detector's boxes at
     or above `threshold` onto it.
 
+    Meeting the stop rule does not stop serving; the reviewer finishes
+    (`finish_measurement`). The measurement finishes here only when its
+    units run out.
+
     Returns:
         The next unit, or None when the measurement is finished.
 
@@ -957,10 +1035,8 @@ def next_unit(
     """
     # One unit at a time per measurement: a concurrent request waits, then
     # sees the pending unit.
-    cursor.execute(
-        sql.SQL("SELECT pg_advisory_xact_lock(%(key)s);"),
-        {"key": measurement.active_measurement_id},
-    )
+    _lock(cursor, measurement)
+    measurement = _current(cursor, db, measurement)
 
     if measurement.final_count is not None:
         return None
@@ -993,7 +1069,7 @@ def next_unit(
         estimator = _estimator(measurement, state, vectors, units)
         _close_units(cursor, units, estimator)
 
-        if _exhausted(state, n_reviewed) or _target_met(measurement, estimator):
+        if _exhausted(state, n_reviewed):
             finish(cursor, db, measurement, estimator)
             return None
 
@@ -1087,6 +1163,110 @@ def finish(
     )
 
 
+def _lock(cursor: Cursor[Any], measurement: ActiveMeasurement) -> None:
+    """Serialises serving, finishing and resuming one measurement."""
+    cursor.execute(
+        sql.SQL("SELECT pg_advisory_xact_lock(%(key)s);"),
+        {"key": measurement.active_measurement_id},
+    )
+
+
+def _current(
+    cursor: Cursor[Any], db: "Database", measurement: ActiveMeasurement
+) -> ActiveMeasurement:
+    """The measurement's row as it stands once the lock is held."""
+    return db._get(cursor, ActiveMeasurement, measurement.active_measurement_id)
+
+
+def finish_measurement(
+    cursor: Cursor[Any],
+    db: "Database",
+    measurement: ActiveMeasurement,
+    state: MeasurementState | None,
+    vectors: Vectors,
+) -> ActiveMeasurement:
+    """Finishes the measurement at the reviewer's request.
+
+    The estimate over the reviewed units is written as the final count, and
+    every reviewed unit gets its running estimate. A unit served but not
+    reviewed is left as it is: it does not count, and it is served first if
+    the measurement is resumed.
+
+    Raises:
+        MeasurementBlocked: Without a proposal or a reviewed unit, or when
+            the measurement is finished already.
+    """
+    _lock(cursor, measurement)
+    measurement = _current(cursor, db, measurement)
+
+    if measurement.final_count is not None:
+        raise MeasurementBlocked(
+            f"Active measurement {measurement.uuid} is finished already."
+        )
+    if state is None:
+        raise MeasurementBlocked(
+            f"Active measurement {measurement.uuid} has no proposal."
+        )
+
+    units = get_unit_states(cursor, db, measurement)
+    if not any(unit.reviewed for unit in units):
+        raise MeasurementBlocked(
+            f"Active measurement {measurement.uuid} has no reviewed tile to "
+            "estimate from."
+        )
+
+    estimator = _estimator(measurement, state, vectors, units)
+    _close_units(cursor, units, estimator)
+    return finish(cursor, db, measurement, estimator)
+
+
+def resume_measurement(
+    cursor: Cursor[Any],
+    db: "Database",
+    measurement: ActiveMeasurement,
+    state: MeasurementState | None,
+) -> ActiveMeasurement:
+    """Reopens a finished measurement so review continues.
+
+    The final count and interval are cleared; serving continues in the same
+    order from where it stopped, a pending unit first.
+
+    Raises:
+        MeasurementBlocked: When the measurement is not finished, or when its
+            units ran out.
+    """
+    _lock(cursor, measurement)
+    measurement = _current(cursor, db, measurement)
+
+    if measurement.final_count is None:
+        raise MeasurementBlocked(
+            f"Active measurement {measurement.uuid} is not finished."
+        )
+
+    n_reviewed = sum(
+        1 for unit in get_unit_states(cursor, db, measurement) if unit.reviewed
+    )
+    if state is None or _exhausted(state, n_reviewed):
+        raise MeasurementBlocked(
+            f"Active measurement {measurement.uuid} has no tiles left to "
+            "review."
+        )
+
+    # The update helper leaves out None fields, so it cannot clear them.
+    cursor.execute(
+        sql.SQL("""
+            UPDATE projectmanagement.active_measurements
+            SET final_count = NULL,
+                final_ci_lower = NULL,
+                final_ci_upper = NULL,
+                modified = CURRENT_TIMESTAMP
+            WHERE active_measurement_id = %(id)s;
+        """),
+        {"id": measurement.active_measurement_id},
+    )
+    return _current(cursor, db, measurement)
+
+
 def empty_estimate(survey_id: int) -> dict[str, Any]:
     """The estimate of a survey that has no measurement yet.
 
@@ -1103,6 +1283,8 @@ def empty_estimate(survey_id: int) -> dict[str, Any]:
         "uuid": None,
         "survey_id": survey_id,
         "status": NOT_PREPARED,
+        "stop_recommended_at": None,
+        "can_resume": False,
         "n_units": 0,
         "n_reviewed": 0,
         "n_pending": 0,
@@ -1117,6 +1299,7 @@ def empty_estimate(survey_id: int) -> dict[str, Any]:
         "density_per_km2": None,
         "density_ci_lower_per_km2": None,
         "density_ci_upper_per_km2": None,
+        "abundance": None,
     }
 
 
@@ -1153,11 +1336,14 @@ def live_estimate(
     estimate = estimator.estimate()
     n_reviewed = estimator.n_reviewed
 
+    recommended_at = stop_recommended_at(measurement, estimator)
+    exhausted = _exhausted(state, n_reviewed)
+
     if measurement.final_count is not None:
         status = "finished"
-    elif _exhausted(state, n_reviewed):
+    elif exhausted:
         status = "exhausted"
-    elif _target_met(measurement, estimator):
+    elif recommended_at is not None:
         status = "target met"
     elif _refit_due(state, n_reviewed):
         status = "waiting for refit"
@@ -1166,6 +1352,8 @@ def live_estimate(
 
     result.update(
         status=status,
+        stop_recommended_at=recommended_at,
+        can_resume=measurement.final_count is not None and not exhausted,
         n_units=estimator.n_units,
         n_reviewed=n_reviewed,
         n_pending=sum(1 for unit in units if not unit.reviewed),

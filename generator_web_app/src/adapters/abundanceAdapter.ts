@@ -3,6 +3,10 @@
 // ---------------------------------------------------------------------------------------------------------------------------
 // The server decides which tile is reviewed next. A tile that was served but not submitted is
 // served again, so the only way forward is to submit the tile on screen, animals or not.
+//
+// While a tile is reviewed, the one after it is prepared: the server cuts its crop and the browser
+// downloads it. That does not serve the tile. The server still decides what comes next, and a
+// prepared tile it does not serve goes unused.
 // ---------------------------------------------------------------------------------------------------------------------------
 
 import { api, API_BASE } from "@/api";
@@ -34,6 +38,18 @@ type NextUnit =
   | { state: "finished" }
   | { state: "blocked"; message: string };
 
+// A tile prepared before it is served
+interface PreparedTile {
+  uuid: string;
+  presignedUrl: string;
+  preparedAt: number;
+  // Held so the browser keeps the download
+  image: HTMLImageElement;
+}
+
+// The presigned URL lasts an hour; one older than this is asked for again
+const PREPARED_MS = 50 * 60 * 1000;
+
 const RETRY_MS = 5000;
 const MAX_RETRIES = 120;
 
@@ -53,6 +69,10 @@ export class AbundanceAdapter implements VerifierAdapter {
 
   private areaCache = new Map<string, { reviewedArea: ReviewedArea; presignedUrl: string }>();
   private images = new ImageLookup();
+
+  // The tile after the one on screen, resolved once its download has started, or with null when
+  // it could not be prepared
+  private upcoming: Promise<PreparedTile | null> | null = null;
 
   constructor(options: AbundanceAdapterOptions) {
     this.surveyUuid = options.surveyUuid;
@@ -102,23 +122,58 @@ export class AbundanceAdapter implements VerifierAdapter {
   }
 
   /**
+   * Has the server cut the crop of the tile after the one on screen, and starts downloading it.
+   * Never throws: a tile that could not be prepared is loaded when it is served.
+   */
+  private async prepareUpcoming(): Promise<PreparedTile | null> {
+    try {
+      const area = await api.get<ReviewedArea | null>("active-measurements/upcoming-unit", {
+        survey_id: this.surveyUuid,
+      });
+      if (!area?.uuid) return null;
+
+      // Kept by the lookup for when the tile is shown
+      void this.images.get(area.image_id).catch(() => null);
+
+      const presignedUrl = await api.post<string>("reviewed-area/presigned-get-url", {
+        reviewed_area_id: area.uuid,
+      });
+      if (!presignedUrl) return null;
+
+      const image = new Image();
+      image.src = presignedUrl;
+      return { uuid: area.uuid, presignedUrl, preparedAt: Date.now(), image };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Loads a tile by UUID, caching image metadata while always refetching its annotations.
    */
-  private async loadArea(uuid: string, known?: ReviewedArea): Promise<VerifierItem | null> {
+  private async loadArea(
+    uuid: string,
+    known?: ReviewedArea,
+    preparedUrl?: string,
+  ): Promise<VerifierItem | null> {
     let cached = this.areaCache.get(uuid);
     if (!cached) {
       const [reviewedArea, presignedUrl] = await Promise.all([
         known ? Promise.resolve(known) : api.get<ReviewedArea>(`reviewed-area/${uuid}`),
-        api.post<string>("reviewed-area/presigned-get-url", { reviewed_area_id: uuid }),
+        preparedUrl
+          ? Promise.resolve(preparedUrl)
+          : api.post<string>("reviewed-area/presigned-get-url", { reviewed_area_id: uuid }),
       ]);
       if (!reviewedArea || !presignedUrl) return null;
       cached = { reviewedArea, presignedUrl };
       this.areaCache.set(uuid, cached);
     }
 
-    const image = await this.images.get(cached.reviewedArea.image_id);
-
-    const annotationsList = (await api.get<Annotation[]>(`reviewed-area/${uuid}/annotations`)) ?? [];
+    const [image, annotations] = await Promise.all([
+      this.images.get(cached.reviewedArea.image_id),
+      api.get<Annotation[]>(`reviewed-area/${uuid}/annotations`),
+    ]);
+    const annotationsList = annotations ?? [];
     const annotMap: Record<string, Annotation> = {};
     for (const annot of annotationsList) {
       annotMap[annot.uuid] = annot;
@@ -147,6 +202,11 @@ export class AbundanceAdapter implements VerifierAdapter {
     if (this.isDone) return null;
 
     const session = this.session;
+
+    // A crop still being cut is waited for: asking for the tile now would cut it a second time
+    const prepared = await this.upcoming;
+    const fresh = prepared !== null && Date.now() - prepared.preparedAt < PREPARED_MS;
+
     for (let attempt = 0; attempt < MAX_RETRIES && session === this.session; attempt++) {
       const next = await this.requestNextUnit();
 
@@ -171,7 +231,15 @@ export class AbundanceAdapter implements VerifierAdapter {
         this.historyUuids.push(next.area.uuid);
         this.currentIndex = this.historyUuids.length - 1;
       }
-      return this.loadArea(next.area.uuid, next.area);
+
+      const item = await this.loadArea(
+        next.area.uuid,
+        next.area,
+        fresh && prepared.uuid === next.area.uuid ? prepared.presignedUrl : undefined,
+      );
+      // Served again, the tile on screen still has the same one after it
+      if (existing === -1 || !fresh) this.upcoming = this.prepareUpcoming();
+      return item;
     }
 
     return null;

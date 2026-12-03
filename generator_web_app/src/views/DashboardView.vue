@@ -68,7 +68,7 @@ async function fetchAbundanceEstimate() {
 
 const abundanceComplete = computed(() => {
   const status = abundanceEstimate.value?.status;
-  return status === "finished" || status === "target met" || status === "exhausted";
+  return status === "finished" || status === "exhausted";
 });
 
 async function updateTelemetry() {
@@ -221,7 +221,7 @@ function goToUpload() {
                 variant="success"
                 class="fw-normal extra-small"
               >
-                Estimate Complete
+                Completed Estimate
               </BBadge>
               <BBadge v-else variant="warning" class="fw-normal extra-small">
                 {{ abundanceEstimate.n_reviewed.toLocaleString() }} of
