@@ -159,7 +159,8 @@ const phaseLabel = computed(() => {
 const precisionClass = computed(() => {
   const e = estimate.value;
   if (!e || e.relative_ci === null || e.target === null) return "";
-  return e.relative_ci <= e.target ? "text-success" : "text-warning";
+  // Green only once the stop rule is met: the interval has stayed within the target
+  return e.stop_recommended_at !== null ? "text-success" : "text-warning";
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -217,6 +218,14 @@ const canReview = computed(() => {
 
 const targetReached = computed(() => estimate.value?.stop_recommended_at != null);
 const finishArmed = ref(false);
+
+// Tiles left before stopping is recommended, while the interval is within the target but has
+// not stayed there long enough
+const stepsRemaining = computed(() => {
+  const e = estimate.value;
+  if (!e || e.stop_expected_at === null) return null;
+  return Math.max(0, e.stop_expected_at - e.n_reviewed);
+});
 const finishing = ref(false);
 const finishError = ref("");
 
@@ -402,9 +411,16 @@ onBeforeUnmount(() => {
     </div>
 
     <BAlert :model-value="finishArmed && !targetReached" variant="warning" class="mb-2 py-2 flex-shrink-0">
-      The confidence interval is still wider than the {{ percent(estimate?.target) }} target, are
-      you sure you are ready to stop? Stopping finalizes the estimate and prepares it for
-      download, but you can continue afterwards if you want to make the bounds tighter.
+      <template v-if="stepsRemaining !== null">
+        It's recommended to wait until the estimate has stabilized at the target
+        ({{ whole(stepsRemaining) }} steps remaining). Are you sure you are ready to stop?
+      </template>
+      <template v-else>
+        The confidence interval is still wider than the {{ percent(estimate?.target) }} target, are
+        you sure you are ready to stop?
+      </template>
+      Stopping finalizes the estimate and prepares it for download, but you can continue afterwards
+      if you want to make the bounds tighter.
       <span class="d-inline-flex gap-2 ms-2">
         <BButton size="sm" variant="warning" class="py-0" :disabled="finishing" @click="finishMeasurement">
           <BSpinner v-if="finishing" small class="me-1" />
