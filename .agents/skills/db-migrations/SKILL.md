@@ -68,7 +68,7 @@ Migrations are managed with Atlas in `local_db/migrations/`.
      podman cp prong_gres:/tmp/new_pct_b/. local_db/pct_b/
      podman exec prong_gres rm -rf /tmp/new_pct_b
      ```
-   * chown the dump as the user and apply open permissions to the dump to ensure that the postgis container can read the dump
+   * On Unix like systems, chown the dump as the user and apply open permissions to the dump to ensure that the postgis container can read the dump.
 
 6. **Synchronize Object Models (`airial_api/database/object_models/`)**:
    * Every table has a corresponding Pydantic / dataclass representation under `airial_api/database/object_models/`:
