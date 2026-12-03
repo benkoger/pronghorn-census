@@ -95,7 +95,7 @@ class TestAnnotations(APITester):
         assert response.status_code == 201
 
         data = response.get_json()
-        validated = Annotation.Response.model_validate(data)
+        validated: Any = Annotation.Response.model_validate(data)
         assert validated.label_id == LABEL_ID
         assert validated.image_id == IMAGE_ID
         assert validated.herd_unit_id == HERD_UNIT_ID
@@ -137,7 +137,7 @@ class TestAnnotations(APITester):
         assert response.status_code == 200
 
         data = response.get_json()
-        validated = Annotation.Response.model_validate(data)
+        validated: Any = Annotation.Response.model_validate(data)
         assert validated.dimensions == {
             "top_left": {"x": 150, "y": 150},
             "bottom_right": {"x": 250, "y": 250},
@@ -162,7 +162,7 @@ class TestAnnotations(APITester):
         assert response.status_code == 200
 
         data = response.get_json()
-        validated = Annotation.Response.model_validate(data)
+        validated: Any = Annotation.Response.model_validate(data)
         assert validated.dimensions["top_left"]["x"] == 120
         assert validated.dimensions["top_left"]["y"] == 130
 
@@ -216,9 +216,7 @@ class TestAnnotations(APITester):
         payload = self._build_payload(sample_reviewed_area)
         created = auth_client.post(ANNOTATIONS_URL, json=payload).get_json()
 
-        delete_res = auth_client.delete(
-            f"{ANNOTATIONS_URL}/{created['annotation_id']}"
-        )
+        delete_res = auth_client.delete(f"{ANNOTATIONS_URL}/{created['annotation_id']}")
         assert delete_res.status_code == 204
 
     # -------------------------------------------------------------------------
