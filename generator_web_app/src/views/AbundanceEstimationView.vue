@@ -11,6 +11,7 @@ import { AbundanceAdapter } from "@/adapters/abundanceAdapter";
 import Verifier from "@/components/verifier/Verifier.vue";
 import type { AbundanceEstimate, AbundancePreparation, ReviewedArea } from "@/models";
 import type { VerifierItem } from "@/types/verifier";
+import { decimal, figuresShown, maskedNote, percent, whole } from "@/utils/abundance";
 
 const pStore = useSystemStore();
 
@@ -80,8 +81,12 @@ function startReviewing() {
   adapter.value = new AbundanceAdapter({
     surveyUuid: pStore.CurrentSurvey.uuid,
     herdUnitId: pStore.CurrentHerdUnit?.herd_unit_id,
-    onWaiting: (message) => (waitingMessage.value = message),
-    onSubmitted: () => refreshEstimate(),
+    onWaiting: (message) => {
+      waitingMessage.value = message;
+      // No tile follows the submit while the next one cannot be served
+      if (message !== null) refreshDueEstimate();
+    },
+    onSubmitted: () => (estimateDue = true),
   });
   isReviewing.value = true;
 }
@@ -91,6 +96,7 @@ async function onVerifierDone() {
   adapter.value = null;
   waitingMessage.value = null;
   switchNotice.value = false;
+  finishArmed.value = false;
   activeTile.value = null;
   await refreshEstimate();
 }
@@ -99,16 +105,28 @@ async function onVerifierDone() {
 const switchNotice = ref(false);
 const activeTile = ref<ReviewedArea | null>(null);
 
-function onActiveCrop(item: VerifierItem) {
-  activeTile.value = (item.rawItem as ReviewedArea) ?? null;
+// Set by a submit; the estimate is refreshed once the next tile is on screen, so its seconds of
+// replay are not spent while the reviewer waits for the tile
+let estimateDue = false;
+
+function refreshDueEstimate() {
+  if (!estimateDue) return;
+  estimateDue = false;
+  refreshEstimate();
 }
 
-// The detector's expected count of the tile: the sum of its boxes' scores
+function onActiveCrop(item: VerifierItem) {
+  activeTile.value = (item.rawItem as ReviewedArea) ?? null;
+  refreshDueEstimate();
+}
+
+// The regressor's expected count of the tile. A small one reads <0.01, not 0.00, which would say
+// the tile is empty.
 const expectedText = computed(() => {
   const tile = activeTile.value;
-  if (!tile || tile.expected_count === undefined || tile.n_boxes === undefined) return "";
-  const boxes = `${tile.n_boxes} box${tile.n_boxes === 1 ? "" : "es"}`;
-  return `${tile.expected_count.toFixed(2)} animals expected in this tile from ${boxes}.`;
+  if (!tile || tile.expected_count === undefined) return "";
+  const expected = tile.expected_count < 0.01 ? "<0.01" : tile.expected_count.toFixed(2);
+  return `${expected} animals expected in this tile.`;
 });
 
 // The score the drafted boxes cleared, as the API reports it with each tile
@@ -117,22 +135,9 @@ const thresholdText = computed(() =>
   draftThreshold.value === null ? "" : ` higher than ${draftThreshold.value.toFixed(3)} probability`,
 );
 
-// The count and its interval are withheld during the detection check and until the minimum
-// sample the stop rule itself waits for: before that, one animal found in a tile the proposal
-// thought empty moves the count by hundreds and the interval by thousands of percent, which
-// is the estimator being honest about a tiny sample, not a result worth reading.
-const showFigures = computed(() => {
-  const e = estimate.value;
-  if (!e || e.phase === "detection check") return false;
-  return e.figures_from === null || e.n_reviewed >= e.figures_from;
-});
-const figuresNote = computed(() => {
-  const e = estimate.value;
-  if (!e || showFigures.value) return "";
-  const share = `${Math.round(e.show_fraction * 100)}%`;
-  const from = e.figures_from === null ? "" : ` (${e.figures_from.toLocaleString()} tiles)`;
-  return `Statistics masked until ${share} of tiles reviewed${from}`;
-});
+// The figures are withheld during the detection check and until figures_from tiles
+const showFigures = computed(() => figuresShown(estimate.value));
+const figuresNote = computed(() => maskedNote(estimate.value));
 
 const phaseLabel = computed(() => {
   const e = estimate.value;
@@ -150,19 +155,7 @@ const precisionClass = computed(() => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Formatting
-
-function whole(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : Math.round(value).toLocaleString();
-}
-
-function decimal(value: number | null | undefined, digits: number): string {
-  return value === null || value === undefined ? "—" : value.toFixed(digits);
-}
-
-function percent(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : `${(100 * value).toFixed(1)}%`;
-}
+// Progress
 
 const progress = computed(() => {
   if (!estimate.value || estimate.value.n_units === 0) return 0;
@@ -185,16 +178,78 @@ const statusVariant = computed(() => {
       return "warning";
     case "target met":
     case "finished":
+    case "exhausted":
       return "success";
     default:
       return "secondary";
   }
 });
 
+const completed = computed(
+  () => estimate.value?.status === "finished" || estimate.value?.status === "exhausted",
+);
+
+const statusLabel = computed(() => {
+  if (completed.value) return "Completed estimate";
+  if (estimate.value?.status === "target met") return "Target reached";
+  return estimate.value?.status ?? "";
+});
+
 const canReview = computed(() => {
   const status = estimate.value?.status;
-  return pStore.CurrentSurvey !== undefined && (status === "measuring" || status === "waiting for refit");
+  return (
+    pStore.CurrentSurvey !== undefined &&
+    (status === "measuring" || status === "waiting for refit" || status === "target met")
+  );
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Finishing and resuming. The stop rule only recommends finishing; the reviewer finishes. Before
+// the rule is met, a first click asks again.
+
+const targetReached = computed(() => estimate.value?.stop_recommended_at != null);
+const finishArmed = ref(false);
+const finishing = ref(false);
+const finishError = ref("");
+
+async function finishMeasurement() {
+  const uuid = estimate.value?.uuid;
+  if (!uuid || finishing.value) return;
+  if (!targetReached.value && !finishArmed.value) {
+    finishArmed.value = true;
+    return;
+  }
+
+  finishing.value = true;
+  finishError.value = "";
+  try {
+    await api.post(`active-measurements/${uuid}/finish`);
+    finishArmed.value = false;
+    await onVerifierDone();
+  } catch (err) {
+    finishError.value = err instanceof Error ? err.message : "Could not finish the measurement";
+  } finally {
+    finishing.value = false;
+  }
+}
+
+const resuming = ref(false);
+
+async function continueRefining() {
+  const uuid = estimate.value?.uuid;
+  if (!uuid || resuming.value) return;
+  resuming.value = true;
+  estimateError.value = "";
+  try {
+    await api.post(`active-measurements/${uuid}/resume`);
+    await refreshEstimate();
+    if (canReview.value) startReviewing();
+  } catch (err) {
+    estimateError.value = err instanceof Error ? err.message : "Could not resume the measurement";
+  } finally {
+    resuming.value = false;
+  }
+}
 
 const reviewDisabledReason = computed(() => {
   if (!pStore.CurrentProject) return "Select a project in the header";
@@ -208,10 +263,10 @@ const reviewDisabledReason = computed(() => {
       return "This survey has not been prepared for abundance estimation";
     case "waiting for proposal":
       return "The survey is still being prepared";
-    case "target met":
     case "finished":
-    case "exhausted":
       return "The estimate is complete";
+    case "exhausted":
+      return "The estimate is complete: every tile has been reviewed";
     default:
       return "";
   }
@@ -287,6 +342,25 @@ onBeforeUnmount(() => {
         <span class="fw-semibold text-secondary">Interval / target</span>
         <span class="font-monospace">{{ showFigures ? `±${percent(estimate?.relative_ci)}` : "–" }} / ±{{ percent(estimate?.target) }}</span>
       </span>
+      <span
+        v-if="estimate && estimate.n_reviewed > 0"
+        class="d-inline-flex align-items-center gap-2 text-nowrap"
+        title="The tile on screen counts only once it is submitted"
+      >
+        <span :class="targetReached ? 'text-success fw-semibold' : 'text-secondary'">
+          {{ targetReached ? "Target reached, finish active measurement?" : "Finish active measurement?" }}
+        </span>
+        <BButton
+          size="sm"
+          class="py-0"
+          :variant="targetReached ? 'success' : 'outline-secondary'"
+          :disabled="finishing || finishArmed"
+          @click="finishMeasurement"
+        >
+          <BSpinner v-if="finishing && !finishArmed" small class="me-1" />
+          Yes
+        </BButton>
+      </span>
       <span v-if="figuresNote" class="text-secondary fst-italic">{{ figuresNote }}</span>
       <BBadge
         v-if="phaseLabel"
@@ -301,9 +375,29 @@ onBeforeUnmount(() => {
         class="text-capitalize"
         :class="{ 'ms-auto': !phaseLabel }"
       >
-        {{ estimate.status }}
+        {{ statusLabel }}
       </BBadge>
     </div>
+
+    <BAlert :model-value="finishArmed && !targetReached" variant="warning" class="mb-2 py-2 flex-shrink-0">
+      <strong>The target has not been reached.</strong> At this stage the estimate may be biased,
+      and its interval is wider than the ±{{ percent(estimate?.target) }} target. The stop rule
+      recommends finishing once the interval has stayed within the target; finishing now records
+      the estimate as it stands.
+      <span class="d-inline-flex gap-2 ms-2">
+        <BButton size="sm" variant="warning" class="py-0" :disabled="finishing" @click="finishMeasurement">
+          <BSpinner v-if="finishing" small class="me-1" />
+          Finish anyway
+        </BButton>
+        <BButton size="sm" variant="outline-secondary" class="py-0" :disabled="finishing" @click="finishArmed = false">
+          Keep reviewing
+        </BButton>
+      </span>
+    </BAlert>
+
+    <BAlert :model-value="finishError !== ''" variant="danger" dismissible class="mb-2 py-2 flex-shrink-0" @update:model-value="finishError = ''">
+      <strong>The measurement was not finished.</strong> {{ finishError }}
+    </BAlert>
 
     <BAlert :model-value="waitingMessage !== null" variant="warning" class="mb-2 py-2 flex-shrink-0">
       <BSpinner small class="me-2" />
@@ -330,7 +424,7 @@ onBeforeUnmount(() => {
         <div class="small text-secondary mt-1 px-1 flex-shrink-0">
           <Icon icon="material-symbols:psychology-outline" class="me-1 text-primary" />
           <strong v-if="expectedText" class="text-body">{{ expectedText }}</strong>
-          <span v-else>The detector's expectation for this tile is not known.</span>
+          <span v-else>The expected count for this tile is not known.</span>
           The boxes mark where the detector scored{{ thresholdText }}: delete the ones that are not
           animals, draw the animals it missed, and search the whole tile, not only the boxes. B hides
           the boxes; ] and [ step through the grid's cells.
@@ -415,6 +509,22 @@ onBeforeUnmount(() => {
 
       <div class="mt-auto pt-2 flex-shrink-0">
         <BButton
+          v-if="estimate?.can_resume"
+          variant="primary"
+          size="lg"
+          class="w-100 py-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm"
+          :disabled="resuming"
+          @click="continueRefining"
+        >
+          <BSpinner v-if="resuming" small />
+          <Icon v-else icon="material-symbols:play-arrow-rounded" class="fs-4" />
+          Continue Refining
+        </BButton>
+        <div v-if="estimate?.can_resume" class="text-muted small mt-2 text-center">
+          The estimate is complete. Continuing reviews more tiles in the same order and refines it.
+        </div>
+        <BButton
+          v-else
           variant="primary"
           size="lg"
           class="w-100 py-2 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm"
@@ -425,7 +535,7 @@ onBeforeUnmount(() => {
           {{ estimate && estimate.n_reviewed > 0 ? "Continue Reviewing" : "Start Reviewing" }}
         </BButton>
         <div
-          v-if="!canReview && reviewDisabledReason"
+          v-if="!estimate?.can_resume && !canReview && reviewDisabledReason"
           class="text-muted small mt-2 text-center"
         >
           {{ reviewDisabledReason }}
@@ -444,9 +554,11 @@ onBeforeUnmount(() => {
         <BCardBody class="p-4">
           <div class="d-flex align-items-center gap-2 mb-3">
             <Icon icon="material-symbols:monitoring" class="text-primary fs-3" />
-            <BCardTitle class="mb-0 fw-bold" title-tag="h5">Running Estimate</BCardTitle>
+            <BCardTitle class="mb-0 fw-bold" title-tag="h5">
+              {{ completed ? "Completed Estimate" : "Running Estimate" }}
+            </BCardTitle>
             <BBadge v-if="estimate" :variant="statusVariant" class="ms-auto text-capitalize">
-              {{ estimate.status }}
+              {{ statusLabel }}
             </BBadge>
           </div>
 
@@ -526,6 +638,87 @@ onBeforeUnmount(() => {
         </BCardBody>
       </BCard>
 
+      <!-- Overall Abundance Card -->
+      <BCard
+        v-if="estimate?.abundance && showFigures"
+        class="border-secondary-subtle shadow-sm bg-body flex-shrink-0"
+        no-body
+      >
+        <BCardBody class="p-4">
+          <div class="d-flex align-items-center gap-2 mb-3">
+            <Icon icon="material-symbols:landscape-outline" class="text-primary fs-3" />
+            <BCardTitle class="mb-0 fw-bold" title-tag="h5">Overall Abundance</BCardTitle>
+          </div>
+          <BRow g="3" class="mb-3">
+            <BCol cols="12" md="6">
+              <BCard class="h-100 bg-body-tertiary border-secondary-subtle" body-class="p-3">
+                <div class="small fw-semibold text-secondary">Abundance</div>
+                <div class="fs-2 fw-bold text-primary font-monospace">
+                  {{ whole(estimate.abundance.abundance) }}
+                </div>
+                <div class="small text-secondary">
+                  95% interval {{ whole(estimate.abundance.ci_lower) }} –
+                  {{ whole(estimate.abundance.ci_upper) }} over
+                  {{ decimal(estimate.abundance.habitable_area_m2 / 1e6, 0) }} km² of habitat
+                </div>
+              </BCard>
+            </BCol>
+            <BCol cols="12" md="6">
+              <BCard class="h-100 bg-body-tertiary border-secondary-subtle" body-class="p-3">
+                <div class="small fw-semibold text-secondary">Animals in the surveyed area</div>
+                <div class="fs-2 fw-bold text-primary font-monospace">
+                  {{ whole(estimate.abundance.count.value) }}
+                </div>
+                <div class="small text-secondary">
+                  the estimated count after an overlap factor of
+                  {{ decimal(estimate.abundance.overlap_factor, 3) }} for animals seen twice
+                </div>
+              </BCard>
+            </BCol>
+          </BRow>
+          <BTableSimple small responsive class="mb-0 small">
+            <BThead>
+              <BTr>
+                <BTh>Source of uncertainty</BTh>
+                <BTh class="text-end">Alone</BTh>
+                <BTh class="text-end">Abundance interval from it alone</BTh>
+              </BTr>
+            </BThead>
+            <BTbody>
+              <BTr>
+                <BTd>Count, from the tiles reviewed</BTd>
+                <BTd class="text-end font-monospace">±{{ percent(estimate.abundance.count.relative_sigma) }}</BTd>
+                <BTd class="text-end font-monospace">
+                  {{ whole(estimate.abundance.count.abundance_interval[0]) }} –
+                  {{ whole(estimate.abundance.count.abundance_interval[1]) }}
+                </BTd>
+              </BTr>
+              <BTr>
+                <BTd>Surveyed area, from the georeferencing</BTd>
+                <BTd class="text-end font-monospace">±{{ percent(estimate.abundance.area.relative_sigma) }}</BTd>
+                <BTd class="text-end font-monospace">
+                  {{ whole(estimate.abundance.area.abundance_interval[0]) }} –
+                  {{ whole(estimate.abundance.area.abundance_interval[1]) }}
+                </BTd>
+              </BTr>
+              <BTr>
+                <BTd>
+                  Representation, {{ estimate.abundance.representation.n_transects }} transects
+                  standing for the habitat
+                </BTd>
+                <BTd class="text-end font-monospace">
+                  ±{{ percent(estimate.abundance.representation.relative_sigma) }}
+                </BTd>
+                <BTd class="text-end font-monospace">
+                  {{ whole(estimate.abundance.representation.abundance_interval[0]) }} –
+                  {{ whole(estimate.abundance.representation.abundance_interval[1]) }}
+                </BTd>
+              </BTr>
+            </BTbody>
+          </BTableSimple>
+        </BCardBody>
+      </BCard>
+
       <!-- Preparation Card -->
       <BCard
         v-if="preparation"
@@ -548,12 +741,15 @@ onBeforeUnmount(() => {
             >
               <Icon
                 :icon="step.done ? 'material-symbols:check-circle-rounded' : 'material-symbols:pending-outline'"
-                :class="step.done ? 'text-success' : 'text-warning'"
+                :class="step.done ? 'text-success' : step.optional ? 'text-secondary' : 'text-warning'"
                 width="22"
                 class="flex-shrink-0"
               />
               <div class="d-flex flex-column">
-                <span class="small fw-semibold">{{ step.label }}</span>
+                <span class="small fw-semibold">
+                  {{ step.label }}
+                  <BBadge v-if="step.optional" variant="secondary" class="ms-1">optional</BBadge>
+                </span>
                 <span class="small text-secondary">{{ step.detail }}</span>
               </div>
             </BListGroupItem>
@@ -579,7 +775,9 @@ onBeforeUnmount(() => {
             animals, adjust the ones that are, and search the whole tile for animals the detector
             missed. Then press <kbd>Enter</kbd> to submit and load the next tile.
             Every box left on the tile is counted as an animal, so a tile with no animals is
-            submitted with no boxes. Reviewing stops when the interval reaches its target.
+            submitted with no boxes. Once the interval has stayed within its target, the page
+            recommends finishing; you decide when to finish. A completed estimate can be refined
+            further with <strong>Continue Refining</strong>.
           </BCardText>
           <BCardText v-if="estimate?.check_units" class="text-secondary mb-0">
             The review has two phases. In the <strong>detection check</strong>, the first

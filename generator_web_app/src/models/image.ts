@@ -122,8 +122,8 @@ export function resolutionText(resolution: ImageResolution | undefined): string 
 
 export interface ReviewedArea {
   reviewed_area_id: number;
-  // The detector's expected count of the tile when served by abundance estimation: the
-  // sum of its boxes' scores above the draft threshold, and the number of those boxes
+  // When served by abundance estimation: the regressor's expected count of the tile, and
+  // the number of the detector's boxes drafted on it
   expected_count?: number;
   n_boxes?: number;
   // The detector score at or above which boxes were drafted on the tile
