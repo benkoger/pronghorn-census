@@ -12,7 +12,9 @@ from database.object_models.core.images import ReviewedArea
 
 IMAGE_ID = 1047
 IMAGE_UUID = "26be495e-3ec2-41c8-ba14-d0b65726bb67"
+SURVEY_ID = 1
 SURVEY_UUID = "f4c0b5e0-af30-46fa-a276-6169932b6a34"
+HERD_UNIT_ID = 1
 HERD_UNIT_UUID = "4317a307-9595-4116-be11-c7584561dd8d"
 RA_URL = "/api/v1/reviewed-area"
 
@@ -58,9 +60,7 @@ class TestReviewedAreas(APITester):
         for item in data:
             ReviewedArea.Response.model_validate(item)
 
-    def test_get_reviewed_areas_by_survey_id(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_get_reviewed_areas_by_survey_id(self, auth_client: FlaskClient) -> None:
         """Verify filtering reviewed areas by survey UUID.
 
         Args:
@@ -75,10 +75,9 @@ class TestReviewedAreas(APITester):
         assert isinstance(data, list)
         for item in data:
             ReviewedArea.Response.model_validate(item)
+            assert item.survey_id == SURVEY_ID
 
-    def test_get_reviewed_areas_by_herd_unit_id(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_get_reviewed_areas_by_herd_unit_id(self, auth_client: FlaskClient) -> None:
         """Verify filtering reviewed areas by herd unit UUID.
 
         Args:
@@ -95,9 +94,7 @@ class TestReviewedAreas(APITester):
         for item in data:
             ReviewedArea.Response.model_validate(item)
 
-    def test_get_reviewed_areas_paginated(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_get_reviewed_areas_paginated(self, auth_client: FlaskClient) -> None:
         """Verify paginated reviewed area listing response format.
 
         Args:
@@ -140,9 +137,7 @@ class TestReviewedAreas(APITester):
         for item in data:
             ReviewedArea.Response.model_validate(item)
 
-    def test_get_reviewed_areas_filter_type(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_get_reviewed_areas_filter_type(self, auth_client: FlaskClient) -> None:
         """Verify filtering reviewed areas by activity type.
 
         Args:
@@ -198,9 +193,7 @@ class TestReviewedAreas(APITester):
         assert data["reviewed_area_id"] == sample_crop["reviewed_area_id"]
         assert data["uuid"] == sample_crop["uuid"]
 
-    def test_get_reviewed_area_not_found(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_get_reviewed_area_not_found(self, auth_client: FlaskClient) -> None:
         """Verify 404 response when querying a non-existent reviewed area UUID.
 
         Args:
@@ -270,9 +263,7 @@ class TestReviewedAreas(APITester):
         assert isinstance(url, str)
         assert url.startswith("http")
 
-    def test_create_ra_presigned_get_not_found(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_create_ra_presigned_get_not_found(self, auth_client: FlaskClient) -> None:
         """Verify 404 response when requesting presigned URL for unknown area.
 
         Args:
@@ -282,9 +273,7 @@ class TestReviewedAreas(APITester):
         response = auth_client.post(f"{RA_URL}/presigned-get-url", json=payload)
         assert response.status_code == 404
 
-    def test_create_ra_presigned_get_invalid(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_create_ra_presigned_get_invalid(self, auth_client: FlaskClient) -> None:
         """Verify 400 response when requesting presigned URL with invalid body.
 
         Args:
@@ -335,9 +324,7 @@ class TestReviewedAreas(APITester):
         ReviewedArea.Response.model_validate(data)
         assert data["name"] == new_name
 
-    def test_update_reviewed_area_not_found(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_update_reviewed_area_not_found(self, auth_client: FlaskClient) -> None:
         """Verify 404 response when updating a non-existent reviewed area UUID.
 
         Args:
@@ -384,9 +371,7 @@ class TestReviewedAreas(APITester):
         data = response.get_json()
         ReviewedArea.Response.model_validate(data)
 
-    def test_set_reviewed_not_found(
-        self, auth_client: FlaskClient
-    ) -> None:
+    def test_set_reviewed_not_found(self, auth_client: FlaskClient) -> None:
         """Verify 404 response when setting reviewed on a non-existent area.
 
         Args:
