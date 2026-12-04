@@ -518,8 +518,8 @@ class TestActiveMeasurements(MeasurementFixtures):
 
         assert len(served) == len(set(served))
         assert len(served) == len(tiles) - am.LAST_UNITS
-        # finishing drops the serving state; a later estimate rebuilds it from the rows
-        assert cache.get(f"am_state_{measurement['uuid']}") is None
+        # a finished measurement keeps its serving state: the estimate still reads it
+        assert cache.get(f"am_state_{measurement['uuid']}") is not None
 
         row = auth_client.get(f"{AM}/{measurement['uuid']}").get_json()
         assert row["final_count"] is not None
@@ -592,7 +592,7 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert res.status_code == 200
         row = res.get_json()
         assert row["final_count"] == pytest.approx(before["count"])
-        assert cache.get(f"am_state_{uuid}") is None
+        assert cache.get(f"am_state_{uuid}") is not None
         assert auth_client.get(f"{AM}/next-unit", query_string=survey).status_code == 204
         assert auth_client.get(f"{AM}/upcoming-unit", query_string=survey).status_code == 204
 

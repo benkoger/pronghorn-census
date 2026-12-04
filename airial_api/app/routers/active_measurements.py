@@ -94,7 +94,6 @@ def get_next_unit(query: ActiveMeasurementQuery):
     )
 
     if reviewed_area_ids is None:
-        proposal_store.release(measurement)
         return "", 204
 
     reviewed_area = base.get(ReviewedArea, reviewed_area_ids.pkey)
@@ -837,7 +836,6 @@ def finish(active_measurement_id: int | UUID):
         state,
         lambda: proposal_store.vectors(measurement, cast(MeasurementState, state)),
     )
-    proposal_store.release(measurement)
     return finished.serialize(), 200
 
 
