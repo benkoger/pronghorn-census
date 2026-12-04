@@ -19,7 +19,7 @@ services:
 
   pronghorn-api:
     container_name: prong_api
-    image: ghcr.io/benkoger/pronghorn-api:latest
+    image: ghcr.io/benkoger/airial-api:latest
     environment:
       SECRET_KEY: ${SECRET_KEY}
       AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3}
@@ -75,7 +75,7 @@ services:
 
   web-app:
     container_name: prong_webapp
-    image: ghcr.io/benkoger/pronghorn-webapp:latest
+    image: ghcr.io/benkoger/airial-webapp:latest
     environment:
       VITE_API_URL: ${VITE_API_URL}
     ports:

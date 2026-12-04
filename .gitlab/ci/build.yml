@@ -19,8 +19,8 @@ build:testing:
   extends: .build-template
   variables:
     IMAGE_TAG: testing
-  # rules:
-  #   - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "indev"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "indev"
 
 build:production:
   extends: .build-template
