@@ -88,8 +88,6 @@ TILING = f"{TILE_ROWS}x{TILE_COLS}"
 CHECK_EVERY = 50
 # Units the interval must stay at or below target before stopping.
 PERSISTENCE = 50
-# Share of units reviewed before a stop is allowed.
-MIN_FRACTION = 0.03
 # Share of units reviewed before the count and interval are shown.
 SHOW_FRACTION = 0.01
 # Units the estimator needs left unreviewed.
@@ -759,6 +757,37 @@ def _min_samples(measurement: ActiveMeasurement) -> int:
     return max(100, 2 * max(measurement.retraining_cadence, 1))
 
 
+def _within_target(row: LogRow, target: float) -> bool:
+    return row.count > 0 and row.ci95_half / row.count <= target
+
+
+def _stop_checks(
+    measurement: ActiveMeasurement, rows: list[LogRow], target: float
+) -> tuple[int | None, int | None]:
+    """Walks the stop rule's checks over the review log.
+
+    Returns the step the rule is first met at, or None with the check that
+    opened the current run within the target (None outside the target).
+    """
+    check_every = _check_every(measurement)
+    min_samples = _min_samples(measurement)
+
+    first_within = None
+    for row in rows:
+        if row.step % check_every != 0 or row.step < min_samples:
+            continue
+
+        if not _within_target(row, target):
+            first_within = None
+            continue
+
+        first_within = row.step if first_within is None else first_within
+        if row.step - first_within >= PERSISTENCE:
+            return row.step, first_within
+
+    return None, first_within
+
+
 def stop_recommended_at(
     measurement: ActiveMeasurement, estimator: Estimator
 ) -> int | None:
@@ -766,35 +795,40 @@ def stop_recommended_at(
 
     The rule is met once the interval has stayed at or below target for
     PERSISTENCE units, checked every `_check_every` units after the minimum
-    sample and MIN_FRACTION of the units. It is read from the replayed log,
-    so it stays met as review continues, and an edit to an earlier tile can
-    move it.
+    sample. It is read from the replayed log, so it stays met as review
+    continues, and an edit to an earlier tile can move it.
     """
     if (target := _target_fraction(measurement)) is None:
         return None
+    return _stop_checks(measurement, estimator.log(), target)[0]
+
+
+def stop_expected_at(
+    measurement: ActiveMeasurement, estimator: Estimator
+) -> int | None:
+    """Returns the step the stop rule is met at if the interval stays put.
+
+    The projection assumes the interval stays within the target from now on.
+    None once the rule is met, and while the latest interval is outside the
+    target. A run within the target opened at a check counts from there;
+    otherwise it opens at the next check.
+    """
+    if (target := _target_fraction(measurement)) is None:
+        return None
+    rows = estimator.log()
+    if not rows or not _within_target(rows[-1], target):
+        return None
+
+    met_at, first_within = _stop_checks(measurement, rows, target)
+    if met_at is not None:
+        return None
 
     check_every = _check_every(measurement)
-    min_samples = _min_samples(measurement)
-
-    first_below = None
-    for row in estimator.log():
-        if row.step % check_every != 0 or row.step < min_samples:
-            continue
-
-        met = (
-            row.count > 0
-            and row.ci95_half / row.count <= target
-            and row.step >= MIN_FRACTION * estimator.n_units
-        )
-        if not met:
-            first_below = None
-            continue
-
-        first_below = row.step if first_below is None else first_below
-        if row.step - first_below >= PERSISTENCE:
-            return row.step
-
-    return None
+    if first_within is None:
+        first_check = ceil(_min_samples(measurement) / check_every) * check_every
+        next_check = (rows[-1].step // check_every + 1) * check_every
+        first_within = max(first_check, next_check)
+    return first_within + ceil(PERSISTENCE / check_every) * check_every
 
 
 def _finite(value: float | None) -> float:
@@ -1284,6 +1318,7 @@ def empty_estimate(survey_id: int) -> dict[str, Any]:
         "survey_id": survey_id,
         "status": NOT_PREPARED,
         "stop_recommended_at": None,
+        "stop_expected_at": None,
         "can_resume": False,
         "n_units": 0,
         "n_reviewed": 0,
@@ -1353,6 +1388,7 @@ def live_estimate(
     result.update(
         status=status,
         stop_recommended_at=recommended_at,
+        stop_expected_at=stop_expected_at(measurement, estimator),
         can_resume=measurement.final_count is not None and not exhausted,
         n_units=estimator.n_units,
         n_reviewed=n_reviewed,

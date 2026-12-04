@@ -11,7 +11,15 @@ import { AbundanceAdapter } from "@/adapters/abundanceAdapter";
 import Verifier from "@/components/verifier/Verifier.vue";
 import type { AbundanceEstimate, AbundancePreparation, ReviewedArea } from "@/models";
 import type { VerifierItem } from "@/types/verifier";
-import { decimal, figuresShown, maskedNote, percent, whole } from "@/utils/abundance";
+import {
+  abundanceCsv,
+  decimal,
+  downloadText,
+  figuresShown,
+  maskedNote,
+  percent,
+  whole,
+} from "@/utils/abundance";
 
 const pStore = useSystemStore();
 
@@ -151,7 +159,8 @@ const phaseLabel = computed(() => {
 const precisionClass = computed(() => {
   const e = estimate.value;
   if (!e || e.relative_ci === null || e.target === null) return "";
-  return e.relative_ci <= e.target ? "text-success" : "text-warning";
+  // Green only once the stop rule is met: the interval has stayed within the target
+  return e.stop_recommended_at !== null ? "text-success" : "text-warning";
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -209,6 +218,14 @@ const canReview = computed(() => {
 
 const targetReached = computed(() => estimate.value?.stop_recommended_at != null);
 const finishArmed = ref(false);
+
+// Tiles left before stopping is recommended, while the interval is within the target but has
+// not stayed there long enough
+const stepsRemaining = computed(() => {
+  const e = estimate.value;
+  if (!e || e.stop_expected_at === null) return null;
+  return Math.max(0, e.stop_expected_at - e.n_reviewed);
+});
 const finishing = ref(false);
 const finishError = ref("");
 
@@ -231,6 +248,18 @@ async function finishMeasurement() {
   } finally {
     finishing.value = false;
   }
+}
+
+// The completed estimate as a CSV, offered on the overview once the measurement is finished
+function exportCsv() {
+  const survey = pStore.CurrentSurvey;
+  if (!estimate.value || !survey) return;
+  const day = new Date().toISOString().slice(0, 10);
+  const name = survey.name.replace(/[^\w.-]+/g, "_");
+  downloadText(
+    `abundance_${name}_${day}.csv`,
+    abundanceCsv(estimate.value, survey, preparation.value?.label ?? null),
+  );
 }
 
 const resuming = ref(false);
@@ -342,8 +371,10 @@ onBeforeUnmount(() => {
         <span class="fw-semibold text-secondary">Interval / target</span>
         <span class="font-monospace">{{ showFigures ? `±${percent(estimate?.relative_ci)}` : "–" }} / ±{{ percent(estimate?.target) }}</span>
       </span>
+      <!-- Finishing is offered once the figures are shown: not during the detection check or
+           before figures_from tiles, when the estimate is too early to record -->
       <span
-        v-if="estimate && estimate.n_reviewed > 0"
+        v-if="estimate && estimate.n_reviewed > 0 && showFigures"
         class="d-inline-flex align-items-center gap-2 text-nowrap"
         title="The tile on screen counts only once it is submitted"
       >
@@ -380,10 +411,16 @@ onBeforeUnmount(() => {
     </div>
 
     <BAlert :model-value="finishArmed && !targetReached" variant="warning" class="mb-2 py-2 flex-shrink-0">
-      <strong>The target has not been reached.</strong> At this stage the estimate may be biased,
-      and its interval is wider than the ±{{ percent(estimate?.target) }} target. The stop rule
-      recommends finishing once the interval has stayed within the target; finishing now records
-      the estimate as it stands.
+      <template v-if="stepsRemaining !== null">
+        It's recommended to wait until the estimate has stabilized at the target
+        ({{ whole(stepsRemaining) }} steps remaining). Are you sure you are ready to stop?
+      </template>
+      <template v-else>
+        The confidence interval is still wider than the {{ percent(estimate?.target) }} target, are
+        you sure you are ready to stop?
+      </template>
+      Stopping finalizes the estimate and prepares it for download, but you can continue afterwards
+      if you want to make the bounds tighter.
       <span class="d-inline-flex gap-2 ms-2">
         <BButton size="sm" variant="warning" class="py-0" :disabled="finishing" @click="finishMeasurement">
           <BSpinner v-if="finishing" small class="me-1" />
@@ -504,6 +541,10 @@ onBeforeUnmount(() => {
         <BButton variant="outline-secondary" size="sm" class="w-100" @click="refreshEstimate">
           <Icon icon="material-symbols:refresh" class="me-1" />
           Refresh Estimate
+        </BButton>
+        <BButton v-if="completed" variant="outline-secondary" size="sm" class="w-100 mt-2" @click="exportCsv">
+          <Icon icon="material-symbols:download" class="me-1" />
+          Download Abundance CSV
         </BButton>
       </div>
 
