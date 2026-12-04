@@ -59,7 +59,7 @@ services:
     container_name: prong_dev_api
     build:
       context: .
-      dockerfile: development.airial.containerfile
+      dockerfile: containerfiles/development.airial.containerfile
     environment:
       ORIGIN_URL: ${ORIGIN_URL}
       ROOT: ${ROOT}
@@ -115,7 +115,7 @@ services:
     container_name: prong_dev_webapp
     build:
       context: .
-      dockerfile: development.prongwebapp.containerfile  
+      dockerfile: containerfiles/development.prongwebapp.containerfile
     environment:
       VITE_API_URL: ${VITE_API_URL}
     volumes:
