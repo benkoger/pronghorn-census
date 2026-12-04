@@ -200,7 +200,12 @@ def load_threshold(
 
 
 def release(measurement: ActiveMeasurement) -> None:
-    """Drop the cached state, terms, area, threshold, and boxes once the measurement has finished."""
+    """Drops the cached state, terms, area, threshold and boxes.
+
+    For a measurement that is deleted or reset. A finished one keeps its
+    keys: its estimate is still read, it can be resumed, and the state, area
+    and boxes take seconds each to rebuild.
+    """
     cache.delete(_state_key(measurement))
     cache.delete(_terms_key(measurement))
     cache.delete(_area_key(measurement))
