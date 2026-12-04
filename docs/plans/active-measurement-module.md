@@ -100,9 +100,11 @@ PostgreSQL whenever it is missing. The survey map and the abundance terms are sp
 - **Phases.** Under generation 0's sharpened proposal (`alpha > 1`) the first units are
   the detection check; the generation that follows opens the full review.
 - **Stop rule.** Every `CHECK_EVERY` units (or the cadence, capped at 100) the estimator is
-  replayed and the reviewed units are closed with their running estimate. The measurement
-  finishes when the relative interval has stayed at or below target for `PERSISTENCE`
-  units after a minimum sample, or when `LAST_UNITS` tiles remain.
+  replayed and the reviewed units are closed with their running estimate. Stopping is
+  recommended once the relative interval has stayed at or below target for `PERSISTENCE`
+  units after a minimum sample; the reviewer finishes and can resume
+  ([recommended-stop.md](recommended-stop.md)). The measurement finishes by itself only
+  when `LAST_UNITS` tiles remain.
 - **Reset tool.** `tools/reset_measurement.py` removes a survey's measurement, generations,
   units, draft annotations and cache keys in one transaction, optionally the tiles and
   their crops too. Test stack only for the latter.
