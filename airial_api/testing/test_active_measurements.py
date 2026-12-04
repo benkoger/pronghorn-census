@@ -677,6 +677,37 @@ class TestActiveMeasurements(MeasurementFixtures):
             ) == 200 + am.PERSISTENCE
             assert am.stop_recommended_at(row, Log(lambda s: 0.2)) is None
 
+    def test_stop_expected_at(self, app, measurement):
+        """The step the stop rule would be met at if the interval stays within target."""
+        from ais import LogRow
+
+        class Log:
+            n_units = 1000
+
+            def __init__(self, rel, last):
+                self.rows = [
+                    LogRow(step, str(step), 0, 0.0, 0.0, 100.0, 100.0 * rel(step))
+                    for step in range(1, last + 1)
+                ]
+
+            def log(self):
+                return self.rows
+
+        with app.app_context():
+            row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
+            within = lambda s: 0.05
+            # within since the check at 100: met PERSISTENCE after it
+            assert am.stop_expected_at(row, Log(within, 120)) == 100 + am.PERSISTENCE
+            # within only since after the check at 100: the run opens at the next check
+            assert am.stop_expected_at(
+                row, Log(lambda s: 0.2 if s <= 110 else 0.05, 120)
+            ) == 150 + am.PERSISTENCE
+            # before the minimum sample: the run opens at its first check
+            assert am.stop_expected_at(row, Log(within, 30)) == 100 + am.PERSISTENCE
+            # outside the target now, or the rule already met: nothing expected
+            assert am.stop_expected_at(row, Log(lambda s: 0.2, 120)) is None
+            assert am.stop_expected_at(row, Log(within, 160)) is None
+
     # -------------------------------------------------------------------------
     # 6. The proposal store: cache in front of the rows
     # -------------------------------------------------------------------------
