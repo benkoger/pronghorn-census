@@ -32,6 +32,10 @@ SEED_LABEL_ID = 2
 SEED_LABEL_UUID = "2d0b8260-4fdb-4fad-b396-3dd983877bf9"
 SEED_ORG_ID = 1
 SEED_ORG_UUID = "f383aa1c-1bdf-46fb-87f5-ed37effe17bd"
+SEED_SURVEY_ID = 1
+SEED_SURVEY_UUID = "f4c0b5e0-af30-46fa-a276-6169932b6a34"
+SEED_MODEL_ID = 2
+SEED_MODEL_UUID = "f5f4caad-1fd4-46a7-982e-21d396a36d48"
 SEED_REVIEWED_AREA_UUID = "824727fb-d5b1-4407-bd14-5bd970e5e729"
 
 _BULK_IMPORT_EMPTY_PAYLOAD: dict[str, Any] = {
@@ -108,8 +112,7 @@ def all_protected_routes(app: Flask) -> Iterator[tuple[str, str]]:
                 yield route
 
 
-# Endpoints where @permission_required("access") or explicit check_permission
-# resolves a resource identifier in check_exist and queries SpiceDB.
+# Endpoints where SpiceDB authorization decorators resolve resource identifiers and query SpiceDB.
 SPICEDB_PERMISSION_ENDPOINTS: list[tuple[str, str, dict[str, Any] | None]] = [
     ("GET", f"/api/v1/herd-units/{SEED_HERD_UNIT_ID}", None),
     ("GET", f"/api/v1/herd-units/{SEED_HERD_UNIT_UUID}", None),
@@ -133,6 +136,21 @@ SPICEDB_PERMISSION_ENDPOINTS: list[tuple[str, str, dict[str, Any] | None]] = [
     ("DELETE", f"/api/v1/images/{SEED_IMAGE_UUID}", None),
     ("DELETE", f"/api/v1/labels/{SEED_LABEL_ID}", None),
     ("DELETE", f"/api/v1/labels/{SEED_LABEL_UUID}", None),
+    ("GET", f"/api/v1/surveys/{SEED_SURVEY_ID}", None),
+    ("GET", f"/api/v1/surveys/{SEED_SURVEY_UUID}", None),
+    ("GET", f"/api/v1/active-measurements/estimate?survey_id={SEED_SURVEY_UUID}", None),
+    (
+        "POST",
+        "/api/v1/active-measurements",
+        {
+            "survey_ids": {"pkey": SEED_SURVEY_ID, "uuid": SEED_SURVEY_UUID},
+            "label_ids": {"pkey": SEED_LABEL_ID, "uuid": SEED_LABEL_UUID},
+            "random_seed": 7,
+        },
+    ),
+    ("GET", f"/api/v1/models/{SEED_MODEL_ID}", None),
+    ("GET", f"/api/v1/models/{SEED_MODEL_UUID}", None),
+    ("GET", f"/api/v1/reviewed-area/{SEED_REVIEWED_AREA_UUID}", None),
     ("POST", "/api/v1/annotations/bulk-import", _BULK_IMPORT_PAYLOAD),
     ("PATCH", "/api/v1/users/set-active-organization", {"org_id": SEED_ORG_ID}),
     ("PATCH", "/api/v1/users/set-active-organization", {"org_id": SEED_ORG_UUID}),

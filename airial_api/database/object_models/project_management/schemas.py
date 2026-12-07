@@ -12,17 +12,24 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict
 
-from ..base import DBbase, Keyring, create_spice_update
+from ..base import AuthTarget, DBbase, Keyring, ResourceRequest, create_spice_update
+from .projects import Project
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class createSchemaReq(BaseModel):
+class createSchemaReq(ResourceRequest):
     """Request schema for creating a schema."""
 
     name: str
     project_ids: Keyring
     model_ids: Keyring
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent project and model authorization targets."""
+        from .models import Model
+
+        return [(Project, self.project_ids), (Model, self.model_ids)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -40,6 +47,7 @@ class Schema(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("projectmanagement", "schemas")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("schema_id")
+    __spice_type__: ClassVar[str | None] = "schema"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

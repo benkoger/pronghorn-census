@@ -10,38 +10,14 @@ from uuid import UUID
 from authzed.api.v1 import RelationshipUpdate
 from psycopg import Cursor, sql
 from psycopg.rows import class_row
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict
 
-from ..base import DBbase, Keyring, PrimaryKey, create_spice_update
-
-# ---------------------------------------------------------------------------------------------------------------------------
-
-
-class LabelQuery(BaseModel):
-    """Query parameters for labels."""
-
-    label_id: list[PrimaryKey]
-
-    @field_validator("label_id", mode="before")
-    @classmethod
-    def ensure_list(cls, value):
-        """Ensure label ID is a list.
-
-        Args:
-            value: Scalar label ID or list of IDs.
-
-        Returns:
-            Normalized list of label primary keys.
-        """
-        if isinstance(value, list):
-            return value
-        return [value]
-
+from ..base import AuthTarget, DBbase, Keyring, ResourceRequest, create_spice_update
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateLabelReq(BaseModel):
+class CreateLabelReq(ResourceRequest):
     """Request schema for creating a label."""
 
     name: str
@@ -49,6 +25,12 @@ class CreateLabelReq(BaseModel):
     label: int
     image_link: str
     color: str
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent schema authorization target."""
+        from .schemas import Schema
+
+        return [(Schema, self.schema_ids)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -70,6 +52,7 @@ class Label(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("projectmanagement", "labels")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("label_id")
+    __spice_type__: ClassVar[str | None] = "label"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

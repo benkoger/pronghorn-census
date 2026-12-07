@@ -125,11 +125,15 @@ platform (root)
 ### Permission Enforcement
 * Child objects inherit access from parent containers (e.g., access to an `image` implies access to its child `predictions`, `reviewed_areas`, and `annotations`).
 * Permissions are evaluated with sub-millisecond gRPC checks.
-* **Flask Decorator (`@permission_required("access")`)**:
-  * Automatically intercepts incoming request parameters (such as `image_id` or `herd_unit_id`).
-  * Resolves the entity UUID from the database.
-  * Issues a SpiceDB `CheckPermission` or `BulkCheckPermission` request for the authenticated `current_user`.
-  * Returns HTTP 403 / 401 if unauthorized.
+* **Explicit Route Decorators (`airial_api/app/decorators/`)**:
+  * Request/query Pydantic schemas inherit from `RequestBase` (`IdQuery`, `BulkRequest`, `ResourceRequest`, `BatchRequest[ItemT]`) and declare their SpiceDB targets via `auth_targets()`; each `DBbase` entity declares `__spice_type__`.
+  * Each route pairs `@login_required` (and `@validate()`, where applicable) with the decorator matching its request structure:
+    * `@path_permission_required(ModelCls, param)` for path parameters.
+    * `@query_permission_required()` for `IdQuery` query models.
+    * `@body_permission_required()` for `ResourceRequest` bodies.
+    * `@bulk_permission_required(ModelCls=None, allow_missing=False)` for `BulkRequest` (`object_ids`) and `BatchRequest` (`requests`) payloads.
+  * Resolves integer primary keys / `Keyring` payloads to verified UUIDs via `base.bulk_get` (or uses `base._exists` for single UUIDs).
+  * Issues a single batched SpiceDB `BulkCheckPermission` request for the authenticated `current_user`, returning HTTP `401` if unauthorized.
 * **Relationship Writes**: When entities are created or linked, `Database.write_spice_relationships()` writes the graph edge to SpiceDB.
 
 ---

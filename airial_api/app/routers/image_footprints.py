@@ -6,7 +6,7 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.core.image_footprints import (
     CreateImageFootprintReq,
@@ -25,7 +25,7 @@ imageFootprintBp = Blueprint(
 @imageFootprintBp.get("/<int:footprint_id>")
 @imageFootprintBp.get("/<uuid:footprint_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(ImageFootprint, "footprint_id")
 def get_by_id(footprint_id: int | UUID):
     """Retrieve an image footprint by its integer ID or UUID.
 
@@ -69,8 +69,8 @@ def get_by_id(footprint_id: int | UUID):
 
 @imageFootprintBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required()
 def create(body: CreateImageFootprintReq):
     """Create a new image footprint record.
 
@@ -107,7 +107,7 @@ def create(body: CreateImageFootprintReq):
 @imageFootprintBp.patch("/<int:footprint_id>")
 @imageFootprintBp.patch("/<uuid:footprint_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(ImageFootprint, "footprint_id")
 @validate()
 def update(body: UpdateImageFootprintReq, footprint_id: int | UUID):
     """Update an image footprint by integer ID or UUID.
@@ -159,7 +159,7 @@ def update(body: UpdateImageFootprintReq, footprint_id: int | UUID):
 @imageFootprintBp.delete("/<int:footprint_id>")
 @imageFootprintBp.delete("/<uuid:footprint_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(ImageFootprint, "footprint_id")
 def delete(footprint_id: int | UUID):
     """Delete an image footprint by integer ID or UUID.
 

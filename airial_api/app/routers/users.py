@@ -8,7 +8,7 @@ from flask_login import current_user, login_required, login_user
 from flask_pydantic import validate
 from msgpack import unpackb
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required
 from app.extensions import base, cache, login_manager
 from database.object_models.base import create_spice_update
 from database.object_models.user_management import (
@@ -79,7 +79,6 @@ def unathorizated_callback():
 
 @userBp.get("")
 @login_required
-@permission_required("access")
 def get_all():
     """Retrieve all users under the currently active session organization.
 
@@ -242,8 +241,8 @@ def check_role(query: RoleNameQuery):
 
 @userBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required()
 def create(body: CreateUserReq):
     """Create a standard user in the database.
 
@@ -280,7 +279,6 @@ def create(body: CreateUserReq):
 
 
 @userBp.post("/super-user")
-@permission_required("access")
 @validate()
 def create_super(body: CreateUserReq):
     """Bootstrap the initial root super user during first-time platform setup.
@@ -338,8 +336,8 @@ def create_super(body: CreateUserReq):
 
 @userBp.patch("/set-active-organization")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required()
 def set_org(body: SetActiveOrgReq):
     """Set active organization context in the user's session.
 

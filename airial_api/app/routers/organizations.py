@@ -4,7 +4,7 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required
 from app.extensions import base
 from database.object_models.user_management import Organization, createOrganizationReq
 
@@ -16,8 +16,8 @@ orgBp = Blueprint("organizations", __name__, url_prefix="/api/v1/organizations")
 
 @orgBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required()
 def create(body: createOrganizationReq):
     """Create a new organization using the schema-driven base._insert.
 

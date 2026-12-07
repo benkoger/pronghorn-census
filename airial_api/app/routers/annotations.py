@@ -6,7 +6,11 @@ from flask import Blueprint
 from flask_login import current_user, login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import (
+    body_permission_required,
+    bulk_permission_required,
+    path_permission_required,
+)
 from app.extensions import base
 from database.object_models.base import Keyring
 from database.object_models.core import CreateAnnotationReq, UpdateAnnotationReq
@@ -26,8 +30,8 @@ annotBp = Blueprint("annotations", __name__, url_prefix="/api/v1/annotations")
 
 @annotBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required()
 def create(body: CreateAnnotationReq):
     """Create a new annotation object.
 
@@ -69,9 +73,9 @@ def create(body: CreateAnnotationReq):
 
 # This could be optimized pretty heavily
 @annotBp.post("/bulk-import")
-@validate()
 @login_required
-@permission_required("access")
+@validate()
+@bulk_permission_required()
 def import_annotation(body: BulkCreateAnnotationReq):
     """Bulk import multiple annotation records.
 
@@ -120,8 +124,9 @@ def import_annotation(body: BulkCreateAnnotationReq):
 @annotBp.patch("/<int:annotation_id>")
 @annotBp.patch("/<uuid:annotation_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Annotation, "annotation_id")
 @validate()
+@body_permission_required()
 def update(body: UpdateAnnotationReq, annotation_id: int | UUID):
     """Update an annotation object in the database by its integer ID or UUID.
 
@@ -172,8 +177,8 @@ def update(body: UpdateAnnotationReq, annotation_id: int | UUID):
 
 @annotBp.patch("/bulk-update")
 @login_required
-@permission_required("access")
 @validate()
+@bulk_permission_required()
 def bulk_update(body: BulkUpdateAnnotationsReq):
     """Update several annotation objects in the database in a batch.
 
@@ -220,7 +225,7 @@ def bulk_update(body: BulkUpdateAnnotationsReq):
 @annotBp.delete("/<int:annotation_id>")
 @annotBp.delete("/<uuid:annotation_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Annotation, "annotation_id")
 def delete(annotation_id: int | UUID):
     """Delete an annotation by its integer ID or UUID.
 
@@ -265,8 +270,8 @@ def delete(annotation_id: int | UUID):
 
 @annotBp.delete("/bulk-delete")
 @login_required
-@permission_required("access")
 @validate()
+@bulk_permission_required()
 def bulk_delete(body: BulkDeleteAnnotationsReq):
     """Delete multiple annotations in a batch.
 

@@ -18,7 +18,16 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from database.errors import MissingImageData
 
-from ..base import Box, DBbase, Keyring, create_spice_update
+from ..base import (
+    AuthTarget,
+    Box,
+    DBbase,
+    IdQuery,
+    Keyring,
+    ResourceRequest,
+    UUIDList,
+    create_spice_update,
+)
 from .activity import ActivityType
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -95,7 +104,7 @@ class ImageMixin:
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateImageReq(BaseModel):
+class CreateImageReq(ResourceRequest):
     """Request schema for creating an image."""
 
     name: str
@@ -105,11 +114,18 @@ class CreateImageReq(BaseModel):
     image_length_px: int
     image_width_px: int
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return herd unit and survey authorization targets."""
+        from database.object_models.project_management.herd_units import HerdUnit
+        from database.object_models.project_management.surveys import Survey
+
+        return [(HerdUnit, self.herd_unit_ids), (Survey, self.survey_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreatePresignedPutReq(BaseModel):
+class CreatePresignedPutReq(ResourceRequest):
     """Request schema for creating a presigned PUT URL."""
 
     image_id: int | UUID
@@ -118,21 +134,29 @@ class CreatePresignedPutReq(BaseModel):
     chunk_size: int
     chunk_md5: str
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target image for presigned PUT URL."""
+        return [(Image, self.image_id)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class PresignedImageGetReq(BaseModel):
+class PresignedImageGetReq(ResourceRequest):
     """Request schema for getting a presigned image GET URL."""
 
     image_id: UUID
     expires_in: int
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target image for presigned GET URL."""
+        return [(Image, self.image_id)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateImageMultiPartUploadReq(BaseModel):
+class CreateImageMultiPartUploadReq(ResourceRequest):
     """Request schema for initiating multipart upload."""
 
     image_key: str
@@ -141,7 +165,7 @@ class CreateImageMultiPartUploadReq(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class AbortMultiPartUploadReq(BaseModel):
+class AbortMultiPartUploadReq(ResourceRequest):
     """Request schema for aborting multipart upload."""
 
     image_key: str
@@ -151,7 +175,7 @@ class AbortMultiPartUploadReq(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CompleteMultiPartUploadReq(BaseModel):
+class CompleteMultiPartUploadReq(ResourceRequest):
     """Request schema for completing multipart upload."""
 
     image_key: str
@@ -162,7 +186,7 @@ class CompleteMultiPartUploadReq(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateImageReq(BaseModel):
+class UpdateImageReq(ResourceRequest):
     """Request schema for updating an image."""
 
     name: str | None = None
@@ -175,64 +199,56 @@ class UpdateImageReq(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreatePredictionCropReq(BaseModel):
+class CreatePredictionCropReq(ResourceRequest):
     """Request schema for creating prediction crops."""
 
     image_id: UUID
-    prediction_id: list[UUID]
+    prediction_id: UUIDList
 
-    # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return image and prediction authorization targets."""
+        from .predictions import Prediction
 
-    @field_validator("prediction_id")
-    @classmethod
-    def ensure_list(cls, value):
-        """Ensure value is a list of UUIDs."""
-        if isinstance(value, list):
-            return value
-        if value is None or value == "":
-            return []
-        return [value]
+        targets: list[AuthTarget] = [(Image, self.image_id)]
+        if self.prediction_id:
+            targets.append((Prediction, self.prediction_id))
+        return targets
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class RAQuery(BaseModel):
+class RAQuery(IdQuery):
     """Query parameters for filtering reviewed areas."""
 
-    herd_unit_id: list[UUID] | None = None
-    survey_id: list[UUID] | None = None
+    herd_unit_id: UUIDList | None = None
+    survey_id: UUIDList | None = None
     include_reviewed: bool | None = False
     include_opened: bool | None = False
     num: int | None = None
     page: int | None = None
     per_page: int | None = None
     search: str | None = None
-    exclude_ids: list[UUID] | None = None
+    exclude_ids: UUIDList | None = None
     type: ActivityType | None = None
 
-    @field_validator("herd_unit_id", "survey_id", "exclude_ids", mode="before")
-    @classmethod
-    def ensure_list(cls, value):
-        """Ensure value is converted to a list.
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return herd unit and survey query filter targets."""
+        from database.object_models.project_management.herd_units import HerdUnit
+        from database.object_models.project_management.surveys import Survey
 
-        Args:
-            value: Scalar identifier or list of identifiers.
-
-        Returns:
-            Normalized list of identifiers.
-        """
-        if isinstance(value, list):
-            return value
-        if value is None or value == "":
-            return []
-        return [value]
+        targets: list[AuthTarget] = []
+        if self.herd_unit_id:
+            targets.append((HerdUnit, self.herd_unit_id))
+        if self.survey_id:
+            targets.append((Survey, self.survey_id))
+        return targets
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateReviewedAreaReq(BaseModel, ImageMixin):
+class CreateReviewedAreaReq(ResourceRequest, ImageMixin):
     """Request schema for creating a reviewed area."""
 
     image_ids: Keyring
@@ -249,11 +265,15 @@ class CreateReviewedAreaReq(BaseModel, ImageMixin):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent image authorization target."""
+        return [(Image, self.image_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateReviewedAreaReq(BaseModel):
+class UpdateReviewedAreaReq(ResourceRequest):
     """Request schema for updating a reviewed area."""
 
     image_id: UUID | None = None
@@ -268,14 +288,24 @@ class UpdateReviewedAreaReq(BaseModel):
     ra_key: str | None = None
     reviewed_by_user_id: int | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return optional target image authorization target."""
+        if self.image_id is None:
+            return []
+        return [(Image, self.image_id)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateReviewedAreaPresignedGetReq(BaseModel):
+class CreateReviewedAreaPresignedGetReq(ResourceRequest):
     """Request schema for getting a presigned GET URL for a reviewed area."""
 
     reviewed_area_id: UUID
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target reviewed area for presigned GET URL."""
+        return [(ReviewedArea, self.reviewed_area_id)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -303,6 +333,7 @@ class Image(DBbase, ImageMixin):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "images")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("image_id")
+    __spice_type__: ClassVar[str | None] = "image"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -401,6 +432,7 @@ class ReviewedArea(DBbase, ImageMixin):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "reviewed_area")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("reviewed_area_id")
+    __spice_type__: ClassVar[str | None] = "reviewed_area"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

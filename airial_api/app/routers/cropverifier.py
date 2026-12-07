@@ -6,7 +6,7 @@ from flask import Blueprint
 from flask_login import current_user, login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import query_permission_required
 from app.extensions import base
 from database.modules import cropverifier
 from database.object_models.base import Keyring
@@ -22,8 +22,8 @@ verifierBp = Blueprint("verifier", __name__, url_prefix="/api/v1/verifier")
 
 @verifierBp.get("/area-needing-reviewed")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required()
 def get(query: RAQuery):
     """Retrieve crops for an available image in survey order, locking the image.
 
@@ -81,8 +81,8 @@ def get(query: RAQuery):
 
 @verifierBp.get("/needing-reviewed")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required()
 def get_selection_count(query: RAQuery):
     """Count of crops matching review criteria in the survey.
 

@@ -6,7 +6,7 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.project_management import CreateLabelReq
 from database.object_models.project_management.labels import Label
@@ -19,8 +19,8 @@ labelBp = Blueprint("labels", __name__, url_prefix="/api/v1/labels")
 
 @labelBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required()
 def create(body: CreateLabelReq):
     """Create a new label object.
 
@@ -59,7 +59,7 @@ def create(body: CreateLabelReq):
 @labelBp.delete("/<int:label_id>")
 @labelBp.delete("/<uuid:label_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Label, "label_id")
 def delete(label_id: int | UUID):
     """Delete a label by its integer ID or UUID.
 

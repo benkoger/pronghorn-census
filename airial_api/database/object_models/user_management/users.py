@@ -13,7 +13,8 @@ from msgpack import packb
 from psycopg import sql
 from pydantic import BaseModel, ConfigDict
 
-from ..base import DBbase
+from ..base import AuthTarget, DBbase, IdQuery, RequestBase, ResourceRequest
+from .organizations import Organization
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
@@ -148,7 +149,7 @@ class User(UserMixin, DBbase):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateUserReq(BaseModel):
+class CreateUserReq(ResourceRequest):
     """Request schema for creating a user."""
 
     username: str
@@ -161,11 +162,17 @@ class CreateUserReq(BaseModel):
     organization_id: UUID | None = None
     role_ids: list[UUID] | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return optional organization authorization target."""
+        if self.organization_id is None:
+            return []
+        return [(Organization, self.organization_id)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateUserReq(BaseModel):
+class UpdateUserReq(ResourceRequest):
     """Request schema for updating a user."""
 
     username: str | None = None
@@ -178,7 +185,7 @@ class UpdateUserReq(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class LegacyAuthReq(BaseModel):
+class LegacyAuthReq(RequestBase):
     """Request schema for legacy email/password authentication."""
 
     email: str
@@ -188,7 +195,7 @@ class LegacyAuthReq(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class RoleNameQuery(BaseModel):
+class RoleNameQuery(RequestBase):
     """Query parameters for role lookup."""
 
     role_name: str
@@ -197,16 +204,24 @@ class RoleNameQuery(BaseModel):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UserQuery(BaseModel):
+class UserQuery(IdQuery):
     """Query parameters for user lookup by organization."""
 
     organization_id: UUID
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target organization for user lookup."""
+        return [(Organization, self.organization_id)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class SetActiveOrgReq(BaseModel):
+class SetActiveOrgReq(ResourceRequest):
     """Request schema for setting the active organization."""
 
     org_id: int | UUID
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target organization to activate."""
+        return [(Organization, self.org_id)]

@@ -8,7 +8,7 @@ from flask_pydantic import validate
 
 from ais import MeasurementState
 from app import overlays, proposal_store
-from app.decorators import permission_required
+from app.decorators import query_permission_required
 from app.extensions import base
 from database.errors import ObjectNotFound
 from database.modules import activemeasurement, surveymap
@@ -40,8 +40,8 @@ NO_DETECTIONS = {
 
 @surveyMapBp.get("/footprints")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required()
 def get_footprints(query: SurveyMapQuery):
     """Retrieve the footprints of a survey's images as GeoJSON.
 
@@ -81,8 +81,8 @@ def get_footprints(query: SurveyMapQuery):
 
 @surveyMapBp.get("/detections")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required()
 def get_detections(query: SurveyMapQuery):
     """Retrieve the detections a survey's map shows, placed on the ground.
 
@@ -158,8 +158,8 @@ def get_detections(query: SurveyMapQuery):
 
 @surveyMapBp.get("/overlay")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required()
 def get_overlay(query: OverlayQuery):
     """Retrieve an image drawn onto the ground, drawing it on first request.
 
@@ -200,8 +200,8 @@ def get_overlay(query: OverlayQuery):
 
 @surveyMapBp.get("/image-crops")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required()
 def get_image_crops(query: ImageCropsQuery):
     """Retrieve an image's annotated animals, zoomed.
 
