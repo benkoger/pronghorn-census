@@ -153,7 +153,26 @@ Web app runs at `http://localhost:5173`.
 
 ---
 
-## 4. Helpful Commands
+## 4. Running the API Tests
+
+The tests run against the sample PostgreSQL database restored from `local_db/pct_b`. S3, Valkey, and SpiceDB are mocked in memory.
+
+Start the database container:
+```bash
+podman compose -f development.compose.yml up -d db
+```
+
+Run the tests directly on the host using uv:
+```bash
+cd airial_api
+uv run pytest testing
+```
+
+> **Note:** Local test runs execute serially by default. `local_db/pct_b` includes pre-existing `active_measurements` and `image_footprints` rows that test fixtures (`bare_survey`, `bare_image`) delete inside open rollback transactions; running with `pytest -n auto` against `pct_b` can hit PostgreSQL's 5s `statement_timeout` due to row-lock contention on slower hosts. CI runs in parallel (`-n auto`) against `local_db/test_seed.sql`, where those tables start empty.
+
+---
+
+## 5. Helpful Commands
 
 ```bash
 # View running containers
@@ -171,3 +190,15 @@ cd generator_web_app && npm run type-check
 # Stop all containers
 podman compose -f development.compose.yml down
 ```
+
+---
+
+## 5. Bug Tracking & Branch Workflow
+
+Bugs discovered during feature or test work are tracked separately from unrelated branches:
+
+1. Create a GitLab issue (`glab issue create --label "Bug" ...`) describing the symptom, root cause, and expected behavior.
+2. Branch fixes off `origin/indev` (e.g., `fix/<short-description>`) rather than bundling them into unrelated feature/test branches.
+3. Open a Merge Request targeting `indev` (`glab mr create --target-branch indev ...`) referencing the issue (`Closes #<issue_id>`).
+
+For AI coding assistant guidelines on handling discovered bugs, see [AGENTS.md](../AGENTS.md#9-discovered-bug--issue-tracking-workflow).

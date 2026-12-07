@@ -98,8 +98,10 @@ class _Model:
 
 class Estimator:
     def __init__(self, unit_ids: Sequence[str], proposal: np.ndarray, *, seed: int = 0,
-                 epsilon: float = DEFAULT_EPSILON):
+                 epsilon: float = DEFAULT_EPSILON, check_units: int = 0):
         self.unit_ids = [str(u) for u in unit_ids]
+        # Steps of the detection check, left out of the average in `estimate`; 0: none
+        self.check_units = check_units
         if len(set(self.unit_ids)) != len(self.unit_ids):
             raise ValueError("unit_ids must be unique")
         if len(proposal) != len(self.unit_ids):
@@ -173,6 +175,13 @@ class Estimator:
         if self._algo.e.N == 0:
             return Estimate(float("nan"), float("nan"), 0, self.generation)
         count, var = self._algo.sqrt_lure_mixer()
+        if 0 < self.check_units < self._algo.e.N:
+            # The detection check is a warm-up: later steps hold its tiles as exact counts, so
+            # its own steps are left out of the average
+            weights = np.array(self._algo.ais_weights) * np.array(self._algo.e.weights)
+            weights[:self.check_units] = 0.0
+            count = self._algo.e.estimate(weights=weights)
+            var = self._algo.e.total_variance(weights=weights)
         return Estimate(
             float(count), float(np.sqrt(max(var, 0.0))), self.n_reviewed, self.generation
         )
@@ -206,7 +215,8 @@ class Estimator:
 
     @classmethod
     def replay(cls, unit_ids: Sequence[str], proposals: Sequence[np.ndarray], log: Sequence[LogRow],
-               *, seed: int = 0, epsilon: float = DEFAULT_EPSILON) -> "Estimator":
+               *, seed: int = 0, epsilon: float = DEFAULT_EPSILON,
+               check_units: int = 0) -> "Estimator":
         """Rebuild a estimator from stored proposals and the review log.
 
         The estimator state after replay is identical to the live estimator's because it depends
@@ -215,7 +225,8 @@ class Estimator:
         one also agree on the next unit to review. A logged unit that differs from the draw
         (a reviewer who skipped ahead) is honored as logged.
         """
-        s = cls(unit_ids, proposals[0], seed=seed, epsilon=epsilon).advance(proposals, log)
+        s = cls(unit_ids, proposals[0], seed=seed, epsilon=epsilon,
+                check_units=check_units).advance(proposals, log)
         while s.generation < len(proposals) - 1:
             s.set_proposal(proposals[s.generation + 1])
         return s
