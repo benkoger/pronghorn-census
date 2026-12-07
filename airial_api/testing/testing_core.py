@@ -1,19 +1,16 @@
 """Test harness core infrastructure for the Airial API test suite."""
 
+import gc
 import io
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, ClassVar, cast
 from unittest.mock import patch
 
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient, FlaskCliRunner
-from moto import mock_aws
 from PIL import Image as PILImage
-
-from app import create_app
-from app.extensions import base
 
 
 class APITester:
@@ -43,54 +40,71 @@ class APITester:
         return buf.getvalue()
 
     @pytest.fixture
-    def app(self, monkeypatch: pytest.MonkeyPatch) -> Generator[Flask]:
-        """Creates and configures a Flask application instance for testing.
-
-        Configures mock AWS S3 credentials and endpoint overrides, instantiates the
-        application with mocked S3 configurations, establishes a PostgreSQL connection
-        pool, creates the designated test bucket, and tears down the pool after tests.
+    def app(self, shared_app: Flask) -> Generator[Flask]:
+        """Provides the shared Flask application instance for the test.
 
         Args:
-            monkeypatch (pytest.MonkeyPatch): Pytest fixture used to override AWS
-                environment variables.
+            shared_app (Flask): The session-scoped Flask application fixture.
 
         Yields:
             Flask: The configured Flask application instance.
         """
-        monkeypatch.delenv("AWS_ENDPOINT_URL_S3", raising=False)
-        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "foobar_key")
-        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "foobar_secret")
-        monkeypatch.setenv("AWS_SECURITY_TOKEN", "foobar_token")
-        monkeypatch.setenv("AWS_SESSION_TOKEN", "foobar_token")
+        self.s3 = cast(Any, shared_app).s3
+        self.bucket_name = shared_app.config.get("BUCKET_NAME", "airial-bucket")
+        yield shared_app
 
-        with mock_aws():
-            with patch("config.s3_config", None):
-                app = create_app()
+    _GC_INTERVAL: ClassVar[int] = 25
+    _test_counter: ClassVar[int] = 0
 
-            base._config["host"] = "localhost"
-            base.create_pool()
+    @pytest.fixture(scope="function", autouse=True)
+    def isolate_s3_and_gc(self, app: Flask) -> Generator[None]:
+        """Bind mocked S3 helpers and purge test artifacts after S3-mutating tests.
 
-            app.config.update(
-                {
-                    "TESTING": True,
-                    "SESSION_COOKIE_SECURE": False,
-                    "SESSION_COOKIE_DOMAIN": None,
-                    "SESSION_COOKIE_HTTPONLY": False,
-                    "SERVER_NAME": "localhost",
-                }
-            )
+        Clears any objects or multipart uploads written to the session-scoped
+        mocked S3 bucket when S3 write operations were invoked, and triggers
+        garbage collection after S3-heavy tests or periodically so large
+        image/NumPy buffers are released promptly on low-memory hosts.
 
-            with app.app_context():
-                s3_client: Any = app.s3
-                bucket_name = app.config.get("BUCKET_NAME", "airial-bucket")
-                s3_client.create_bucket(Bucket=bucket_name)
+        Args:
+            app (Flask): Session-scoped Flask application fixture.
 
-                self.s3 = s3_client
-                self.bucket_name = bucket_name
+        Yields:
+            None: Per-test execution context with isolated S3 state.
+        """
+        s3_client: Any = cast(Any, app).s3
+        bucket_name = app.config.get("BUCKET_NAME", "airial-bucket")
+        self.s3 = s3_client
+        self.bucket_name = bucket_name
+        cast(Any, app)._s3_dirty = False
 
-            yield app
+        try:
+            yield
+        finally:
+            APITester._test_counter += 1
+            dirty = getattr(app, "_s3_dirty", True)
+            if dirty:
+                listed = s3_client.list_objects_v2(Bucket=bucket_name)
+                contents = listed.get("Contents") or []
+                if contents:
+                    s3_client.delete_objects(
+                        Bucket=bucket_name,
+                        Delete={"Objects": [{"Key": obj["Key"]} for obj in contents]},
+                    )
 
-            base.close_pool()
+                uploads = s3_client.list_multipart_uploads(Bucket=bucket_name)
+                for upload in uploads.get("Uploads") or []:
+                    s3_client.abort_multipart_upload(
+                        Bucket=bucket_name,
+                        Key=upload["Key"],
+                        UploadId=upload["UploadId"],
+                    )
+
+                cast(Any, app)._s3_dirty = False
+                gc.collect()
+            elif APITester._test_counter % self._GC_INTERVAL == 0:
+                gc.collect()
+
+    _AUTH_CACHE: ClassVar[dict[str, Any]] = {}
 
     @pytest.fixture
     def client(self, app: Flask) -> Generator[FlaskClient]:
@@ -106,23 +120,36 @@ class APITester:
             yield client
 
     @pytest.fixture
-    def auth_client(self, client: FlaskClient) -> Generator[FlaskClient]:
+    def auth_client(self, client: FlaskClient, app: Flask) -> Generator[FlaskClient]:
         """Provides an authenticated Flask test client session.
-
-        Logs into the application using predefined test credentials via the
-        authentication endpoint prior to yielding the client session.
 
         Args:
             client (FlaskClient): The unauthenticated Flask test client fixture.
+            app (Flask): The Flask application fixture.
 
         Yields:
-            FlaskClient: The authenticated test client carrying valid session cookies.
+            FlaskClient: The authenticated test client carrying valid session state.
         """
-        client.post(
-            "/api/v1/authenticate",
-            json={"email": "tester@local.host", "password": "Learning2Count"},
-            follow_redirects=True,
-        )
+        if not self._AUTH_CACHE:
+            from app.extensions import base
+            from database.object_models.user_management import Organization, User
+
+            with app.app_context():
+                user = base.where(User, {"email": "tester@local.host"})[0]
+                default_org = base.get(Organization, pk=user.default_org_id)
+                org_uuid = str(default_org.uuid)
+                self._AUTH_CACHE.update(
+                    {
+                        "_user_id": str(user.uuid),
+                        "_fresh": True,
+                        "active_org_uuid": org_uuid,
+                        f"org_{org_uuid}": default_org.to_cache(),
+                    }
+                )
+
+        with client.session_transaction() as sess:
+            for k, v in self._AUTH_CACHE.items():
+                sess[k] = v
         yield client
 
     @pytest.fixture
