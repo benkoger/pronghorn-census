@@ -48,14 +48,6 @@ class AIS:
                     new_f.append(truth)
                     new_index.append(id)
                     self.mask[id] = 0
-        labeled_ids = []
-        unlabeled_ids = []
-        for id in range(self.model.N):
-            if self.mask[id] == 0:
-                unlabeled_ids.append(id)
-            else:
-                labeled_ids.append(id)
-
         self.e.append_estimator(q=prob, f=truths, index = ids, new_f=new_f, new_index=new_index, mask = sampling_mask, latest_mean =
         latest_mean)
         self.ais_weights.append(np.sqrt(self.ais_round))
