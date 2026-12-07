@@ -123,6 +123,8 @@ include = ["app*", "database*"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
+# Keep local runs serial: pct_b has active_measurements/image_footprints rows that
+# contend on row locks under -n auto; CI passes -n auto against empty tables in test_seed.sql.
 addopts = "-ra -q"
 testpaths = ["testing"]
 pythonpath = ["."]
@@ -131,6 +133,7 @@ pythonpath = ["."]
 env_files = [".env.test"]
 
 [tool.coverage.run]
+core = "sysmon"
 plugins = []
 # Exclude third-party dynamic C extensions from tracing
 omit = [
@@ -145,8 +148,10 @@ exclude_lines = [
 
 [dependency-groups]
 dev = [
+    "fakeredis>=2.41.0",
     "pytest-cov>=7.1.0",
     "pytest-env>=1.2.0",
+    "pytest-xdist>=3.6.1",
 ]
 
 [tool.ruff.lint]

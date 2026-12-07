@@ -10,6 +10,8 @@
 # Cache keys written by the routes are dropped after each test.
 
 import io
+from functools import lru_cache
+from typing import Any, ClassVar
 from uuid import uuid4
 
 import numpy as np
@@ -46,6 +48,7 @@ CACHE_KEYS = (
     "am_terms_{uuid}",
     "am_area_{uuid}",
     "am_threshold_{uuid}",
+    "am_boxes_{uuid}",
 )
 
 
@@ -56,12 +59,21 @@ def _sql(statement: str, params: dict | None = None) -> None:
     base.execute(run)
 
 
-class TestActiveMeasurements(APITester):
-    """Test suite for the active measurements API endpoints and state lifecycle."""
+@lru_cache(maxsize=1)
+def _sample_source_jpeg() -> bytes:
+    """Encodes the sample 8256x5504 JPEG payload once per worker process."""
+    buf = io.BytesIO()
+    PILImage.new("RGB", IMAGE_SIZE, color="olive").save(buf, format="JPEG", quality=30)
+    return buf.getvalue()
 
-    # -------------------------------------------------------------------------
-    # Fixtures: the survey without a measurement, then one with
-    # -------------------------------------------------------------------------
+
+class MeasurementFixtures(APITester):
+    """The survey without a measurement, then with one, its tiles and its first generation.
+
+    Shared with the survey map's tests; pytest collects only the classes named Test*.
+    """
+
+    _SAMPLE_IMAGE_CACHE: ClassVar[dict[str, Any] | None] = None
 
     @pytest.fixture
     def bare_survey(self, auth_client):
@@ -123,11 +135,19 @@ class TestActiveMeasurements(APITester):
     @pytest.fixture
     def source_image(self, auth_client):
         """The sample image's bytes in the mocked bucket, at its declared size."""
-        img = auth_client.get(f"/api/v1/images/{IMAGE_UUID}").get_json()
-        buf = io.BytesIO()
-        PILImage.new("RGB", IMAGE_SIZE, color="olive").save(buf, format="JPEG", quality=30)
-        self.s3.put_object(Bucket=self.bucket_name, Key=img["img_key"], Body=buf.getvalue())
+        if MeasurementFixtures._SAMPLE_IMAGE_CACHE is None:
+            MeasurementFixtures._SAMPLE_IMAGE_CACHE = auth_client.get(
+                f"/api/v1/images/{IMAGE_UUID}"
+            ).get_json()
+        img = dict(MeasurementFixtures._SAMPLE_IMAGE_CACHE)
+        self.s3.put_object(
+            Bucket=self.bucket_name, Key=img["img_key"], Body=_sample_source_jpeg()
+        )
         return img
+
+
+class TestActiveMeasurements(MeasurementFixtures):
+    """Test suite for the active measurements API endpoints and state lifecycle."""
 
     # -------------------------------------------------------------------------
     # 1. Status and estimate before anything exists
@@ -141,8 +161,10 @@ class TestActiveMeasurements(APITester):
         assert status["measurement"] is None
         assert status["ready"] is False
         assert [s["key"] for s in status["steps"]] == [
-            "detections", "footprints", "tiles", "measurement", "proposal"
+            "detections", "footprints", "tiles", "measurement", "proposal", "terms"
         ]
+        assert [s["key"] for s in status["steps"] if s["optional"]] == ["terms"]
+        assert status["terms"] is None
 
     def test_estimate_not_prepared(self, auth_client, bare_survey):
         """Verify estimate response when survey is not prepared."""
@@ -372,7 +394,8 @@ class TestActiveMeasurements(APITester):
         # drafted at the generation's threshold: a detector score
         assert 0 < unit["draft_threshold"] <= 1
         assert unit["n_boxes"] >= 0
-        assert unit["expected_count"] >= 0
+        # the regressor's count of the unit, which the proposal posted as 1
+        assert unit["expected_count"] == 1.0
 
         # the same unit until it is reviewed, and its crop is in the bucket now
         again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
@@ -403,6 +426,40 @@ class TestActiveMeasurements(APITester):
         assert est["phase"] == "full review"
         assert est["figures_from"] >= 100
         assert est["show_fraction"] == am.SHOW_FRACTION
+
+    def test_upcoming_unit(self, auth_client, measurement, tiles, proposal, source_image):
+        """The upcoming unit's crop is cut ahead, without the unit being served."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        am_units = f"{AM}/{measurement['uuid']}/am-units"
+        unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+
+        res = auth_client.get(f"{AM}/upcoming-unit", query_string=survey)
+        assert res.status_code == 200
+        upcoming = res.get_json()
+        ReviewedArea.Response.model_validate(upcoming)
+        assert upcoming["reviewed_area_id"] != unit["reviewed_area_id"]
+        self.s3.head_object(Bucket=self.bucket_name, Key=upcoming["ra_key"])
+
+        # nothing is recorded or drafted, and the unit on screen is still the one served
+        assert len(auth_client.get(am_units).get_json()) == 1
+        drafts = auth_client.get(f"/api/v1/reviewed-area/{upcoming['uuid']}/annotations")
+        assert not drafts.get_json()
+        again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert again["reviewed_area_id"] == unit["reviewed_area_id"]
+
+        # once that is reviewed, the prepared unit is served, drafted as usual
+        auth_client.patch(f"/api/v1/reviewed-area/{unit['uuid']}/set-reviewed")
+        served = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert served["reviewed_area_id"] == upcoming["reviewed_area_id"]
+        drafts = auth_client.get(f"/api/v1/reviewed-area/{served['uuid']}/annotations")
+        assert len(drafts.get_json() or []) == served["n_boxes"]
+
+    def test_upcoming_unit_before_proposal(self, auth_client, measurement):
+        """No unit is known before a proposal is posted."""
+        res = auth_client.get(
+            f"{AM}/upcoming-unit", query_string={"survey_id": SURVEY["uuid"]}
+        )
+        assert res.status_code == 204
 
     def test_estimate_area_from_terms(
         self, app, auth_client, measurement, tiles, proposal, source_image
@@ -471,6 +528,185 @@ class TestActiveMeasurements(APITester):
         assert est["status"] == "finished"
         assert est["n_reviewed"] == len(served)
         assert est["count"] == pytest.approx(row["final_count"])
+
+        # no tiles are left to review, so it cannot be resumed
+        assert est["can_resume"] is False
+        assert auth_client.post(f"{AM}/{measurement['uuid']}/resume").status_code == 409
+
+    def _review(self, auth_client, n):
+        """Serves and reviews n units; returns them as served."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        reviewed = []
+        for _ in range(n):
+            unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+            reviewed.append(unit)
+            res = auth_client.patch(f"/api/v1/reviewed-area/{unit['uuid']}/set-reviewed")
+            assert res.status_code == 200
+        return reviewed
+
+    def _add_animal(self, auth_client, unit):
+        """Draws one more animal at the centre of a served unit."""
+        corners = unit["dimensions"]
+        x = (corners["top_left"]["x"] + corners["bottom_right"]["x"]) // 2
+        y = (corners["top_left"]["y"] + corners["bottom_right"]["y"]) // 2
+        res = auth_client.post(
+            "/api/v1/annotations",
+            json={
+                "label_id": LABEL["pkey"],
+                "image_ids": {"pkey": IMAGE_ID, "uuid": IMAGE_UUID},
+                "herd_unit_id": 1,
+                "box_tx": x - 10,
+                "box_ty": y - 10,
+                "box_bx": x + 10,
+                "box_by": y + 10,
+                "uuid": str(uuid4()),
+                "type": "active measurement",
+                "reviewed_area_ids": {"pkey": unit["reviewed_area_id"], "uuid": unit["uuid"]},
+            },
+        )
+        assert res.status_code == 201
+
+    def test_finish_and_resume(
+        self, app, auth_client, measurement, tiles, proposal, source_image
+    ):
+        """The reviewer finishes; resuming continues in the same order with the same estimate."""
+        survey = {"survey_id": SURVEY["uuid"]}
+        uuid = measurement["uuid"]
+        am_units = f"{AM}/{uuid}/am-units"
+        reviewed = self._review(auth_client, 3)
+        served = [unit["reviewed_area_id"] for unit in reviewed]
+        pending = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+
+        # an earlier tile is corrected: one more animal on the first
+        self._add_animal(auth_client, reviewed[0])
+
+        before = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert before["status"] == "measuring"
+        assert before["stop_recommended_at"] is None
+        assert before["can_resume"] is False
+        assert before["count"] > 0
+        pending_row = next(u for u in auth_client.get(am_units).get_json()
+                           if u["reviewed_area_id"] == pending["reviewed_area_id"])
+
+        res = auth_client.post(f"{AM}/{uuid}/finish")
+        assert res.status_code == 200
+        row = res.get_json()
+        assert row["final_count"] == pytest.approx(before["count"])
+        assert cache.get(f"am_state_{uuid}") is None
+        assert auth_client.get(f"{AM}/next-unit", query_string=survey).status_code == 204
+        assert auth_client.get(f"{AM}/upcoming-unit", query_string=survey).status_code == 204
+
+        est = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert est["status"] == "finished"
+        assert est["can_resume"] is True
+        assert est["count"] == pytest.approx(before["count"])
+
+        # every reviewed unit holds its count and the running estimate a replay of the
+        # corrected log gives at its step; the unit on screen is left as it was served
+        with app.app_context():
+            m = base.get(ActiveMeasurement, measurement["active_measurement_id"])
+            state = proposal_store.load(m)
+            replayed = am._estimator(
+                m, state, lambda: proposal_store.vectors(m, state),
+                base.execute(am.get_unit_states, m),
+            ).log()
+        expected = {int(r.unit_id): r for r in replayed}
+        assert sorted(expected) == sorted(served)
+
+        closed = {u["reviewed_area_id"]: u for u in auth_client.get(am_units).get_json()}
+        assert closed[served[0]]["human_count"] == reviewed[0]["n_boxes"] + 1
+        for rid, r in expected.items():
+            unit = closed[rid]
+            assert unit["human_count"] == int(r.human_count)
+            assert unit["current_count"] == pytest.approx(r.count)
+            assert unit["current_ci_lower"] == pytest.approx(r.count - r.ci95_half)
+            assert unit["current_ci_upper"] == pytest.approx(r.count + r.ci95_half)
+        assert closed[served[-1]]["current_count"] == pytest.approx(before["count"])
+        assert closed[pending["reviewed_area_id"]] == pending_row
+        assert auth_client.post(f"{AM}/{uuid}/finish").status_code == 409
+
+        res = auth_client.post(f"{AM}/{uuid}/resume")
+        assert res.status_code == 200
+        assert res.get_json()["final_count"] is None
+        assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 409
+
+        # resuming keeps what finishing wrote
+        after = {u["reviewed_area_id"]: u for u in auth_client.get(am_units).get_json()}
+        assert after == closed
+
+        est = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert est["status"] == "measuring"
+        assert est["count"] == pytest.approx(before["count"])
+
+        # the pending unit is served first, then the serving order carries on
+        again = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert again["reviewed_area_id"] == pending["reviewed_area_id"]
+        auth_client.patch(f"/api/v1/reviewed-area/{again['uuid']}/set-reviewed")
+        nxt = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
+        assert nxt["reviewed_area_id"] not in served + [pending["reviewed_area_id"]]
+
+    def test_finish_refused(self, auth_client, measurement, tiles, proposal):
+        """Nothing to finish before a tile is reviewed; nothing to resume before finishing."""
+        uuid = measurement["uuid"]
+        assert auth_client.post(f"{AM}/{uuid}/finish").status_code == 409
+        assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 409
+
+    def test_stop_recommended_at(self, app, measurement):
+        """The step the stop rule is first met at, read from the review log."""
+        from ais import LogRow
+
+        class Log:
+            n_units = 1000
+
+            def __init__(self, rel):
+                self.rows = [
+                    LogRow(step, str(step), 0, 0.0, 0.0, 100.0, 100.0 * rel(step))
+                    for step in range(1, 401)
+                ]
+
+            def log(self):
+                return self.rows
+
+        with app.app_context():
+            row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
+            # within the 10% target from the first check at 100; met PERSISTENCE later
+            assert am.stop_recommended_at(row, Log(lambda s: 0.05)) == 100 + am.PERSISTENCE
+            # outside it at 150, so the window starts again at 200
+            assert am.stop_recommended_at(
+                row, Log(lambda s: 0.2 if s == 150 else 0.05)
+            ) == 200 + am.PERSISTENCE
+            assert am.stop_recommended_at(row, Log(lambda s: 0.2)) is None
+
+    def test_stop_expected_at(self, app, measurement):
+        """The step the stop rule would be met at if the interval stays within target."""
+        from ais import LogRow
+
+        class Log:
+            n_units = 1000
+
+            def __init__(self, rel, last):
+                self.rows = [
+                    LogRow(step, str(step), 0, 0.0, 0.0, 100.0, 100.0 * rel(step))
+                    for step in range(1, last + 1)
+                ]
+
+            def log(self):
+                return self.rows
+
+        with app.app_context():
+            row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
+            within = lambda s: 0.05
+            # within since the check at 100: met PERSISTENCE after it
+            assert am.stop_expected_at(row, Log(within, 120)) == 100 + am.PERSISTENCE
+            # within only since after the check at 100: the run opens at the next check
+            assert am.stop_expected_at(
+                row, Log(lambda s: 0.2 if s <= 110 else 0.05, 120)
+            ) == 150 + am.PERSISTENCE
+            # before the minimum sample: the run opens at its first check
+            assert am.stop_expected_at(row, Log(within, 30)) == 100 + am.PERSISTENCE
+            # outside the target now, or the rule already met: nothing expected
+            assert am.stop_expected_at(row, Log(lambda s: 0.2, 120)) is None
+            assert am.stop_expected_at(row, Log(within, 160)) is None
 
     # -------------------------------------------------------------------------
     # 6. The proposal store: cache in front of the rows
@@ -577,8 +813,8 @@ class TestActiveMeasurements(APITester):
             # more animals expected than boxes: every box is drafted
             assert base.execute(am.draft_threshold, row, len(ranked) + 10.0) == ranked[-1]
 
-    def test_detector_expectation(self, app, auth_client, measurement, tiles):
-        """Verify detector expected count across sample image tiles."""
+    def test_count_unit_boxes(self, app, auth_client, measurement, tiles):
+        """Verify the detector's boxes are counted across the sample image's tiles."""
         threshold = 0.5
         preds = auth_client.get(f"/api/v1/images/{IMAGE_UUID}/predictions").get_json()
         above = [p for p in preds if p["score"] >= threshold]
@@ -586,12 +822,9 @@ class TestActiveMeasurements(APITester):
             row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
             total_boxes = 0
             for tile in tiles:
-                expected, n_boxes = base.execute(
-                    am.detector_expectation, row, tile["reviewed_area_id"], threshold
+                total_boxes += base.execute(
+                    am.count_unit_boxes, row, tile["reviewed_area_id"], threshold
                 )
-                assert expected >= 0 and n_boxes >= 0
-                assert expected <= n_boxes  # every counted score is at most 1
-                total_boxes += n_boxes
         # the tiles partition the image, so their boxes are the image's boxes of the label
         assert total_boxes <= len(above)
 
@@ -603,6 +836,9 @@ class TestActiveMeasurements(APITester):
             assert est["show_fraction"] == am.SHOW_FRACTION
             for key in ("count", "ci_lower", "ci_upper", "phase", "figures_from"):
                 assert est[key] is None
+
+class TestActiveMeasurementUnits:
+    """Pure unit tests for active measurement helpers without DB/Flask fixtures."""
 
     def test_preparation_steps(self):
         """Verify preparation steps parsing and completion status logic."""
@@ -626,7 +862,18 @@ class TestActiveMeasurements(APITester):
             "tiles": False,
             "measurement": False,
             "proposal": False,
+            "terms": False,
         }
+
+        # The terms step reports the habitable area and the transects.
+        terms = {"habitable_area_m2": 2.5e9, "transects": 12}
+        steps = am.preparation_steps(
+            {"images_with_predictions": 0, "images_with_footprints": 0, "tiles": 0,
+             "georeferenced_images_without_tiles": 0, "measurement": None,
+             "proposal_generations": 0, "terms": terms}
+        )
+        assert steps[-1]["done"] is True
+        assert steps[-1]["detail"] == "habitable area 2,500 km², 12 transects"
 
     def test_coverage_weights(self):
         """Verify an animal weighs 1 / (1 + the other images covering it)."""
