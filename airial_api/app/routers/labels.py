@@ -20,7 +20,7 @@ labelBp = Blueprint("labels", __name__, url_prefix="/api/v1/labels")
 @labelBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: CreateLabelReq):
     """Create a new label object.
 
@@ -59,7 +59,7 @@ def create(body: CreateLabelReq):
 @labelBp.delete("/<int:label_id>")
 @labelBp.delete("/<uuid:label_id>")
 @login_required
-@path_permission_required(Label, "label_id")
+@path_permission_required(Label, "label_id", "access")
 def delete(label_id: int | UUID):
     """Delete a label by its integer ID or UUID.
 

@@ -242,7 +242,7 @@ def check_role(query: RoleNameQuery):
 @userBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: CreateUserReq):
     """Create a standard user in the database.
 
@@ -337,7 +337,7 @@ def create_super(body: CreateUserReq):
 @userBp.patch("/set-active-organization")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def set_org(body: SetActiveOrgReq):
     """Set active organization context in the user's session.
 

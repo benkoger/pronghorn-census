@@ -22,10 +22,10 @@ This change introduces a minimal Pydantic request inheritance hierarchy (`Reques
 - Consolidate API request/query Pydantic schemas under `RequestBase` (`IdQuery`, `BulkRequest`, `ResourceRequest`, `BatchRequest[ItemT]`), eliminating dead/duplicate query models (`ProjectQuery`, `LabelQuery`, `PredictionQuery`).
 - Move SpiceDB type names (`__spice_type__`) onto `DBbase` models rather than maintaining a parallel alias dictionary in the decorator layer.
 - Split `app/decorators.py` into `app/decorators/` (`__init__.py`, `roles.py`, `common.py`, `permissions.py`) with dedicated decorators:
-  - `path_permission_required(model_cls, param, permission="access")`
-  - `query_permission_required(permission="access")`
-  - `body_permission_required(permission="access")`
-  - `bulk_permission_required(model_cls=None, permission="access", allow_missing=False)`
+  - `path_permission_required(model_cls, param, permission)`
+  - `query_permission_required(permission)`
+  - `body_permission_required(permission)`
+  - `bulk_permission_required(permission, model_cls=None, allow_missing=False)`
 
 ## 3. Core Concepts
 

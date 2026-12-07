@@ -22,7 +22,7 @@ schemaBp = Blueprint("schemas", __name__, url_prefix="/api/v1/schemas")
 @schemaBp.get("/<int:schema_id>/labels")
 @schemaBp.get("/<uuid:schema_id>/labels")
 @login_required
-@path_permission_required(Schema, "schema_id")
+@path_permission_required(Schema, "schema_id", "access")
 def get_labels(schema_id: int | UUID):
     """Retrieve all labels associated with a specific schema.
 
@@ -68,7 +68,7 @@ def get_labels(schema_id: int | UUID):
 @schemaBp.get("/<int:schema_id>/models")
 @schemaBp.get("/<uuid:schema_id>/models")
 @login_required
-@path_permission_required(Schema, "schema_id")
+@path_permission_required(Schema, "schema_id", "access")
 def get_models(schema_id: int | UUID):
     """Retrieve all models associated with a specific schema.
 
@@ -115,7 +115,7 @@ def get_models(schema_id: int | UUID):
 @schemaBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: createSchemaReq):
     """Create a new schema object.
 
@@ -156,7 +156,7 @@ def create(body: createSchemaReq):
 @schemaBp.delete("/<int:schema_id>")
 @schemaBp.delete("/<uuid:schema_id>")
 @login_required
-@path_permission_required(Schema, "schema_id")
+@path_permission_required(Schema, "schema_id", "access")
 def delete_schema(schema_id: int | UUID):
     """Delete a schema by its integer ID or UUID.
 

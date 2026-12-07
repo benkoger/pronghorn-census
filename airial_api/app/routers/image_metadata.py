@@ -25,7 +25,7 @@ imageMetadataBp = Blueprint(
 @imageMetadataBp.get("/<int:metadata_id>")
 @imageMetadataBp.get("/<uuid:metadata_id>")
 @login_required
-@path_permission_required(ImageMetadata, "metadata_id")
+@path_permission_required(ImageMetadata, "metadata_id", "access")
 def get_by_id(metadata_id: int | UUID):
     """Retrieve image metadata by its integer ID or UUID.
 
@@ -70,7 +70,7 @@ def get_by_id(metadata_id: int | UUID):
 @imageMetadataBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: CreateImageMetadataReq):
     """Create a new image metadata record.
 
@@ -107,7 +107,7 @@ def create(body: CreateImageMetadataReq):
 @imageMetadataBp.patch("/<int:metadata_id>")
 @imageMetadataBp.patch("/<uuid:metadata_id>")
 @login_required
-@path_permission_required(ImageMetadata, "metadata_id")
+@path_permission_required(ImageMetadata, "metadata_id", "access")
 @validate()
 def update(body: UpdateImageMetadataReq, metadata_id: int | UUID):
     """Update image metadata by integer ID or UUID.
@@ -159,7 +159,7 @@ def update(body: UpdateImageMetadataReq, metadata_id: int | UUID):
 @imageMetadataBp.delete("/<int:metadata_id>")
 @imageMetadataBp.delete("/<uuid:metadata_id>")
 @login_required
-@path_permission_required(ImageMetadata, "metadata_id")
+@path_permission_required(ImageMetadata, "metadata_id", "access")
 def delete(metadata_id: int | UUID):
     """Delete image metadata by integer ID or UUID.
 

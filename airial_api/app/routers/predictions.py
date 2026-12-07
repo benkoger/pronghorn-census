@@ -27,7 +27,7 @@ predBp = Blueprint("predictions", __name__, url_prefix="/api/v1/predictions")
 @predBp.get("")
 @login_required
 @validate()
-@bulk_permission_required(Prediction, allow_missing=True)
+@bulk_permission_required("access", Prediction, allow_missing=True)
 def get_predictions(query: BulkRequest):
     """Retrieve multiple prediction objects by a list of integer IDs or UUIDs.
 
@@ -70,7 +70,7 @@ def get_predictions(query: BulkRequest):
 @predBp.get("/<int:prediction_id>")
 @predBp.get("/<uuid:prediction_id>")
 @login_required
-@path_permission_required(Prediction, "prediction_id")
+@path_permission_required(Prediction, "prediction_id", "access")
 def get_prediction_by_id(prediction_id: int | UUID):
     """Retrieve a single prediction by its integer ID or UUID.
 
@@ -115,7 +115,7 @@ def get_prediction_by_id(prediction_id: int | UUID):
 @predBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create_prediction(body: CreatePredictionReq):
     """Create a new prediction record.
 

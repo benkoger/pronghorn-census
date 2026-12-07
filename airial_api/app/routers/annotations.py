@@ -31,7 +31,7 @@ annotBp = Blueprint("annotations", __name__, url_prefix="/api/v1/annotations")
 @annotBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: CreateAnnotationReq):
     """Create a new annotation object.
 
@@ -75,7 +75,7 @@ def create(body: CreateAnnotationReq):
 @annotBp.post("/bulk-import")
 @login_required
 @validate()
-@bulk_permission_required()
+@bulk_permission_required("access")
 def import_annotation(body: BulkCreateAnnotationReq):
     """Bulk import multiple annotation records.
 
@@ -124,9 +124,9 @@ def import_annotation(body: BulkCreateAnnotationReq):
 @annotBp.patch("/<int:annotation_id>")
 @annotBp.patch("/<uuid:annotation_id>")
 @login_required
-@path_permission_required(Annotation, "annotation_id")
+@path_permission_required(Annotation, "annotation_id", "access")
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def update(body: UpdateAnnotationReq, annotation_id: int | UUID):
     """Update an annotation object in the database by its integer ID or UUID.
 
@@ -178,7 +178,7 @@ def update(body: UpdateAnnotationReq, annotation_id: int | UUID):
 @annotBp.patch("/bulk-update")
 @login_required
 @validate()
-@bulk_permission_required()
+@bulk_permission_required("access")
 def bulk_update(body: BulkUpdateAnnotationsReq):
     """Update several annotation objects in the database in a batch.
 
@@ -225,7 +225,7 @@ def bulk_update(body: BulkUpdateAnnotationsReq):
 @annotBp.delete("/<int:annotation_id>")
 @annotBp.delete("/<uuid:annotation_id>")
 @login_required
-@path_permission_required(Annotation, "annotation_id")
+@path_permission_required(Annotation, "annotation_id", "access")
 def delete(annotation_id: int | UUID):
     """Delete an annotation by its integer ID or UUID.
 
@@ -271,7 +271,7 @@ def delete(annotation_id: int | UUID):
 @annotBp.delete("/bulk-delete")
 @login_required
 @validate()
-@bulk_permission_required()
+@bulk_permission_required("access")
 def bulk_delete(body: BulkDeleteAnnotationsReq):
     """Delete multiple annotations in a batch.
 

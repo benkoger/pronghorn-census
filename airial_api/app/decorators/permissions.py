@@ -18,7 +18,7 @@ from .common import authorize_targets
 def path_permission_required(
     model_cls: type[DBbase],
     param: str,
-    permission: str = "access",
+    permission: str,
 ):
     """Authorize a single resource identified by a route path parameter."""
 
@@ -45,7 +45,7 @@ def path_permission_required(
     return wrapper
 
 
-def query_permission_required(permission: str = "access"):
+def query_permission_required(permission: str):
     """Authorize resources declared by a validated query model (`IdQuery`)."""
 
     def wrapper(f):
@@ -62,7 +62,7 @@ def query_permission_required(permission: str = "access"):
     return wrapper
 
 
-def body_permission_required(permission: str = "access"):
+def body_permission_required(permission: str):
     """Authorize resources declared by a validated body model (`ResourceRequest`)."""
 
     def wrapper(f):
@@ -80,8 +80,8 @@ def body_permission_required(permission: str = "access"):
 
 
 def bulk_permission_required(
+    permission: str,
     model_cls: type[DBbase] | None = None,
-    permission: str = "access",
     allow_missing: bool = False,
 ):
     """Authorize `BulkRequest` (`object_ids`) or `BatchRequest` (`requests`) payloads."""

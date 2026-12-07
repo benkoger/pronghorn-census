@@ -17,7 +17,7 @@ orgBp = Blueprint("organizations", __name__, url_prefix="/api/v1/organizations")
 @orgBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: createOrganizationReq):
     """Create a new organization using the schema-driven base._insert.
 

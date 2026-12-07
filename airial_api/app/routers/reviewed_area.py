@@ -35,7 +35,7 @@ raBp = Blueprint("reviewed-area", __name__, url_prefix="/api/v1/reviewed-area")
 @raBp.get("")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get(query: RAQuery):
     """Retrieve reviewed areas filtered by query criteria with optional pagination.
 
@@ -149,7 +149,7 @@ def get(query: RAQuery):
 @raBp.get("/<int:reviewed_area_id>")
 @raBp.get("/<uuid:reviewed_area_id>")
 @login_required
-@path_permission_required(ReviewedArea, "reviewed_area_id")
+@path_permission_required(ReviewedArea, "reviewed_area_id", "access")
 def get_by_id(reviewed_area_id: int | UUID):
     """Request a reviewed area object from the database using its integer PK or UUID.
 
@@ -193,7 +193,7 @@ def get_by_id(reviewed_area_id: int | UUID):
 @raBp.get("/<int:reviewed_area_id>/annotations")
 @raBp.get("/<uuid:reviewed_area_id>/annotations")
 @login_required
-@path_permission_required(ReviewedArea, "reviewed_area_id")
+@path_permission_required(ReviewedArea, "reviewed_area_id", "access")
 def get_annotations(reviewed_area_id: int | UUID):
     """Retrieve all annotations associated with a specific reviewed area.
 
@@ -246,7 +246,7 @@ def get_annotations(reviewed_area_id: int | UUID):
 @raBp.post("/presigned-get-url")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create_ra_presigned_get(body: CreateReviewedAreaPresignedGetReq):
     """Generate a presigned GET URL for downloading a reviewed area crop.
 
@@ -298,9 +298,9 @@ def create_ra_presigned_get(body: CreateReviewedAreaPresignedGetReq):
 @raBp.patch("/<int:reviewed_area_id>")
 @raBp.patch("/<uuid:reviewed_area_id>")
 @login_required
-@path_permission_required(ReviewedArea, "reviewed_area_id")
+@path_permission_required(ReviewedArea, "reviewed_area_id", "access")
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def update_reviewed_area(body: UpdateReviewedAreaReq, reviewed_area_id: int | UUID):
     """Update a reviewed area in the database.
 
@@ -350,7 +350,7 @@ def update_reviewed_area(body: UpdateReviewedAreaReq, reviewed_area_id: int | UU
 @raBp.patch("/<int:reviewed_area_id>/set-reviewed")
 @raBp.patch("/<uuid:reviewed_area_id>/set-reviewed")
 @login_required
-@path_permission_required(ReviewedArea, "reviewed_area_id")
+@path_permission_required(ReviewedArea, "reviewed_area_id", "access")
 @validate()
 def set_reviewed(reviewed_area_id: PrimaryKey):
     """Mark a reviewed area as reviewed by the currently authenticated user.

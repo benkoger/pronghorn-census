@@ -23,7 +23,7 @@ verifierBp = Blueprint("verifier", __name__, url_prefix="/api/v1/verifier")
 @verifierBp.get("/area-needing-reviewed")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get(query: RAQuery):
     """Retrieve crops for an available image in survey order, locking the image.
 
@@ -82,7 +82,7 @@ def get(query: RAQuery):
 @verifierBp.get("/needing-reviewed")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_selection_count(query: RAQuery):
     """Count of crops matching review criteria in the survey.
 

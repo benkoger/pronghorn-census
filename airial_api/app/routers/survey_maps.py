@@ -41,7 +41,7 @@ NO_DETECTIONS = {
 @surveyMapBp.get("/footprints")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_footprints(query: SurveyMapQuery):
     """Retrieve the footprints of a survey's images as GeoJSON.
 
@@ -82,7 +82,7 @@ def get_footprints(query: SurveyMapQuery):
 @surveyMapBp.get("/detections")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_detections(query: SurveyMapQuery):
     """Retrieve the detections a survey's map shows, placed on the ground.
 
@@ -159,7 +159,7 @@ def get_detections(query: SurveyMapQuery):
 @surveyMapBp.get("/overlay")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_overlay(query: OverlayQuery):
     """Retrieve an image drawn onto the ground, drawing it on first request.
 
@@ -201,7 +201,7 @@ def get_overlay(query: OverlayQuery):
 @surveyMapBp.get("/image-crops")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_image_crops(query: ImageCropsQuery):
     """Retrieve an image's annotated animals, zoomed.
 

@@ -44,7 +44,7 @@ activeMeasBp = Blueprint(
 @activeMeasBp.get("/next-unit")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_next_unit(query: ActiveMeasurementQuery):
     """Retrieve the next reviewed area to annotate for a survey's measurement.
 
@@ -130,7 +130,7 @@ def get_next_unit(query: ActiveMeasurementQuery):
 @activeMeasBp.get("/upcoming-unit")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_upcoming_unit(query: ActiveMeasurementQuery):
     """Prepare the crop of the unit after the one being reviewed.
 
@@ -200,7 +200,7 @@ def get_upcoming_unit(query: ActiveMeasurementQuery):
 @activeMeasBp.get("/estimate")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_estimate(query: ActiveMeasurementQuery):
     """Retrieve the live estimate for a survey's active measurement.
 
@@ -271,7 +271,7 @@ def get_estimate(query: ActiveMeasurementQuery):
 @activeMeasBp.get("/status")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_status(query: ActiveMeasurementQuery):
     """Retrieve how far a survey's preparation for abundance estimation has come.
 
@@ -360,7 +360,7 @@ def get_status(query: ActiveMeasurementQuery):
 @activeMeasBp.get("/tiles")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def get_tiles(query: ActiveMeasurementQuery):
     """Retrieve the active measurement reviewed areas (tiles) of a survey.
 
@@ -394,7 +394,7 @@ def get_tiles(query: ActiveMeasurementQuery):
 @activeMeasBp.get("/<int:active_measurement_id>/proposals")
 @activeMeasBp.get("/<uuid:active_measurement_id>/proposals")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 def get_proposals(active_measurement_id: int | UUID):
     """Retrieve the proposal generations of an active measurement, oldest first.
 
@@ -445,7 +445,7 @@ def get_proposals(active_measurement_id: int | UUID):
 @activeMeasBp.get("/<int:active_measurement_id>")
 @activeMeasBp.get("/<uuid:active_measurement_id>")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 def get_by_id(active_measurement_id: int | UUID):
     """Retrieve an active measurement by its integer ID or UUID.
 
@@ -489,7 +489,7 @@ def get_by_id(active_measurement_id: int | UUID):
 @activeMeasBp.get("/<int:active_measurement_id>/am-units")
 @activeMeasBp.get("/<uuid:active_measurement_id>/am-units")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 def get_am_units(active_measurement_id: int | UUID):
     """Retrieve all AM units associated with an active measurement.
 
@@ -535,7 +535,7 @@ def get_am_units(active_measurement_id: int | UUID):
 @activeMeasBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create(body: CreateActiveMeasurement):
     """Create a new active measurement.
 
@@ -575,7 +575,7 @@ def create(body: CreateActiveMeasurement):
 @activeMeasBp.post("/tiles")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create_tiles(body: CreateTilesReq):
     """Cut a survey's images into active measurement reviewed areas (tiles).
 
@@ -613,9 +613,9 @@ def create_tiles(body: CreateTilesReq):
 @activeMeasBp.post("/<int:active_measurement_id>/proposals")
 @activeMeasBp.post("/<uuid:active_measurement_id>/proposals")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def create_proposal(body: CreateProposalReq, active_measurement_id: int | UUID):
     """Store the next proposal generation for an active measurement.
 
@@ -677,7 +677,7 @@ def create_proposal(body: CreateProposalReq, active_measurement_id: int | UUID):
 @activeMeasBp.post("/<int:active_measurement_id>/terms")
 @activeMeasBp.post("/<uuid:active_measurement_id>/terms")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 @validate()
 def create_terms(body: CreateTermsReq, active_measurement_id: int | UUID):
     """Compute and store the survey terms of a measurement's abundance.
@@ -785,7 +785,7 @@ def create_terms(body: CreateTermsReq, active_measurement_id: int | UUID):
 @activeMeasBp.post("/<int:active_measurement_id>/finish")
 @activeMeasBp.post("/<uuid:active_measurement_id>/finish")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 def finish(active_measurement_id: int | UUID):
     """Finish an active measurement at the reviewer's request.
 
@@ -852,7 +852,7 @@ def finish(active_measurement_id: int | UUID):
 @activeMeasBp.post("/<int:active_measurement_id>/resume")
 @activeMeasBp.post("/<uuid:active_measurement_id>/resume")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 def resume(active_measurement_id: int | UUID):
     """Resume a finished active measurement so review continues.
 
@@ -911,7 +911,7 @@ def resume(active_measurement_id: int | UUID):
 @activeMeasBp.patch("/<int:active_measurement_id>")
 @activeMeasBp.patch("/<uuid:active_measurement_id>")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 @validate()
 def update(body: UpdateActiveMeasurement, active_measurement_id: int | UUID):
     """Update an active measurement by integer ID or UUID (e.g. the cadence).
@@ -957,7 +957,7 @@ def update(body: UpdateActiveMeasurement, active_measurement_id: int | UUID):
 @activeMeasBp.delete("/<int:active_measurement_id>")
 @activeMeasBp.delete("/<uuid:active_measurement_id>")
 @login_required
-@path_permission_required(ActiveMeasurement, "active_measurement_id")
+@path_permission_required(ActiveMeasurement, "active_measurement_id", "access")
 def delete(active_measurement_id: int | UUID):
     """Delete an active measurement by integer ID or UUID.
 

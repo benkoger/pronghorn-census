@@ -32,7 +32,7 @@ cropBp = Blueprint("autocropper", __name__, url_prefix="/api/v1/autocropper")
 @cropBp.get("/batch")
 @login_required
 @validate()
-@query_permission_required()
+@query_permission_required("access")
 def fetch_batch(query: AutoCropperBatchQuery):
     """Fetch a candidate batch of images and predictions for auto-cropping.
 
@@ -102,7 +102,7 @@ def fetch_batch(query: AutoCropperBatchQuery):
 @cropBp.post("")
 @login_required
 @validate()
-@body_permission_required()
+@body_permission_required("access")
 def auto_crop_image(body: AutoCropReq):
     """Generate spatial crops and draft annotations for an image using KMeans clustering.
 
