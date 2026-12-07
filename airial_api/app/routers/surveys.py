@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from flask import Blueprint, request
+from flask import Blueprint, abort, request
 from flask_login import (
     login_required,
 )
@@ -154,11 +154,10 @@ def get_herd_units(survey_id: int | UUID):
       500:
         description: Database error.
     """
-    if isinstance(survey_id, UUID):
-        survey = base.get(Survey, survey_id)
-        survey_id = survey.survey_id
-
-    herd_units = base.get_related(SurveysHerdUnits, HerdUnit, {"survey_id": survey_id})
+    survey = base.get(Survey, survey_id)
+    herd_units = base.get_related(
+        SurveysHerdUnits, HerdUnit, {"survey_id": survey.survey_id}
+    )
 
     return [herd_unit.serialize() for herd_unit in herd_units], 200
 
@@ -300,10 +299,15 @@ def get_annotated_images(survey_id: int | UUID):
     herd_units = request.args.getlist("herd_unit", type=int)
     format_pattern = "%m/%d/%Y %H:%M:%S"
     if date_range is not None:
-        date_range = (
-            datetime.strptime(date_range[0], format_pattern),
-            datetime.strptime(date_range[1], format_pattern),
-        )
+        if len(date_range) != 2:
+            abort(400, "date_range must contain start and end timestamps.")
+        try:
+            date_range = (
+                datetime.strptime(date_range[0], format_pattern),
+                datetime.strptime(date_range[1], format_pattern),
+            )
+        except ValueError:
+            abort(400, "Invalid date_range format; expected '%m/%d/%Y %H:%M:%S'.")
 
     data = base.get_survey_annotated_images(labels, date_range, surveys, herd_units)
 

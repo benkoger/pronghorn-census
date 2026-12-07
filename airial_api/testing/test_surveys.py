@@ -200,6 +200,25 @@ class TestSurveys(APITester):
         data = response.get_json()
         PaginatedImagesResponse.model_validate(data)
 
+    @staticmethod
+    def _assert_annotated_images_payload(
+        data: Any, expected_label_id: int, expected_herd_unit_id: int
+    ) -> None:
+        """Validate the json_agg payload returned by /surveys/<id>/annotated_images."""
+        assert isinstance(data, list)
+        assert len(data) == 1
+        images = data[0].get("json_agg")
+        assert isinstance(images, list)
+        assert images
+        for image in images:
+            assert image["survey_id"] == 1
+            assert image["herd_unit_id"] == expected_herd_unit_id
+            assert isinstance(image["annotations"], list)
+            assert image["annotations"]
+            for ann in image["annotations"]:
+                assert ann["label_id"] == expected_label_id
+                assert ann["herd_unit_id"] == expected_herd_unit_id
+
     def test_get_survey_annotated_images_with_filters(
         self, auth_client: FlaskClient
     ) -> None:
@@ -219,8 +238,9 @@ class TestSurveys(APITester):
             f"/api/v1/surveys/{survey_uuid}/annotated_images?{query_string}"
         )
         assert response.status_code == 200
-        data = response.get_json()
-        assert isinstance(data, list)
+        self._assert_annotated_images_payload(
+            response.get_json(), expected_label_id=3, expected_herd_unit_id=1
+        )
 
     def test_get_survey_annotated_images_with_date_range(
         self, auth_client: FlaskClient
@@ -246,8 +266,48 @@ class TestSurveys(APITester):
             f"/api/v1/surveys/{survey_uuid}/annotated_images?{query_string}"
         )
         assert response.status_code == 200
-        data = response.get_json()
-        assert isinstance(data, list)
+        self._assert_annotated_images_payload(
+            response.get_json(), expected_label_id=3, expected_herd_unit_id=1
+        )
+
+    def test_get_survey_annotated_images_empty_date_range(
+        self, auth_client: FlaskClient
+    ) -> None:
+        """Tests annotated survey images with a date range that matches no records."""
+        survey_uuid = "f4c0b5e0-af30-46fa-a276-6169932b6a34"
+        params = [
+            ("label", 3),
+            ("herd_unit", 1),
+            ("date_range", "01/01/1990 00:00:00"),
+            ("date_range", "01/01/1991 00:00:00"),
+        ]
+        query_string = urllib.parse.urlencode(params)
+
+        response = auth_client.get(
+            f"/api/v1/surveys/{survey_uuid}/annotated_images?{query_string}"
+        )
+        assert response.status_code == 200
+        assert response.get_json() == [{"json_agg": None}]
+
+    @pytest.mark.parametrize(
+        "date_params",
+        [
+            [("date_range", "2020-01-01"), ("date_range", "2030-01-01")],
+            [("date_range", "01/01/2020 00:00:00")],
+        ],
+    )
+    def test_get_survey_annotated_images_invalid_date_format(
+        self, auth_client: FlaskClient, date_params: list[tuple[str, str]]
+    ) -> None:
+        """Tests that malformed or incomplete date_range parameters return 400."""
+        survey_uuid = "f4c0b5e0-af30-46fa-a276-6169932b6a34"
+        params = [("label", 3), ("herd_unit", 1), *date_params]
+        query_string = urllib.parse.urlencode(params)
+
+        response = auth_client.get(
+            f"/api/v1/surveys/{survey_uuid}/annotated_images?{query_string}"
+        )
+        assert response.status_code == 400
 
     # -------------------------------------------------------------------------
     # 3. GET Not Found / Edge Cases
@@ -270,6 +330,20 @@ class TestSurveys(APITester):
             auth_client (FlaskClient): Authenticated test client fixture.
         """
         response = auth_client.get("/api/v1/surveys/9999999")
+        assert response.status_code == 404
+
+    def test_get_survey_herd_units_int_id_not_found(
+        self, auth_client: FlaskClient
+    ) -> None:
+        """Verifies that requesting herd units for a non-existent survey integer ID returns 404."""
+        response = auth_client.get("/api/v1/surveys/9999999/herd-units")
+        assert response.status_code == 404
+
+    def test_get_survey_herd_units_uuid_not_found(
+        self, auth_client: FlaskClient
+    ) -> None:
+        """Verifies that requesting herd units for a non-existent survey UUID returns 404."""
+        response = auth_client.get(f"/api/v1/surveys/{uuid4()}/herd-units")
         assert response.status_code == 404
 
     def test_get_survey_annotated_images_not_found(
