@@ -10,8 +10,8 @@ created, proposal generations are posted and stored as rows, tiles are served on
 with the detector's boxes drafted on them, the reviewer submits them in the new Abundance
 Estimation view, and the estimate is replayed from the review log on every request. No
 process holds state: the serving state sits in Valkey as msgpack and is rebuilt from
-PostgreSQL whenever it is missing. The survey map and the abundance terms come in the PR
-after this one; here the estimate is a count, an interval and a density.
+PostgreSQL whenever it is missing. The survey map and the abundance terms are specified in
+[survey-map.md](survey-map.md).
 
 ## 2. Goals
 
@@ -52,10 +52,11 @@ after this one; here the estimate is a count, an interval and a density.
   which are counts only for a regressor trained with the Poisson objective; the survey
   repo's `Proposal` refuses a proposal-objective model, whose output is relative. The API
   does not rescale what is posted.
-- The regressor's output under a proposal objective is relative, in (0, 1] with the
-  likeliest tile at 1, not a count, so the view does not show it. `next-unit` reports the
-  detector's expected count of the tile instead: the sum of its boxes' scores above the
-  draft threshold, with the number of those boxes.
+- `next-unit` reports the regressor's expected count of the tile, from the same
+  generation's counts the draft threshold comes from, and the number of the detector's
+  boxes at or above that threshold. The view shows the expected count. The two differ on a tile: the
+  boxes are the survey's highest-scoring ones, which match the expected counts only in
+  total.
 - The verifier's header shows the source image's size and, when its camera record is
   stored, its ground resolution in centimetres per pixel: twice the height above ground
   times the tangent of half the field of view, over the image's width in pixels, with the
@@ -99,9 +100,11 @@ after this one; here the estimate is a count, an interval and a density.
 - **Phases.** Under generation 0's sharpened proposal (`alpha > 1`) the first units are
   the detection check; the generation that follows opens the full review.
 - **Stop rule.** Every `CHECK_EVERY` units (or the cadence, capped at 100) the estimator is
-  replayed and the reviewed units are closed with their running estimate. The measurement
-  finishes when the relative interval has stayed at or below target for `PERSISTENCE`
-  units after a minimum sample, or when `LAST_UNITS` tiles remain.
+  replayed and the reviewed units are closed with their running estimate. Stopping is
+  recommended once the relative interval has stayed at or below target for `PERSISTENCE`
+  units after a minimum sample; the reviewer finishes and can resume
+  ([recommended-stop.md](recommended-stop.md)). The measurement finishes by itself only
+  when `LAST_UNITS` tiles remain.
 - **Reset tool.** `tools/reset_measurement.py` removes a survey's measurement, generations,
   units, draft annotations and cache keys in one transaction, optionally the tiles and
   their crops too. Test stack only for the latter.
@@ -181,7 +184,7 @@ inside the transaction first, so the tests see the survey as the sample database
 - [x] The proposal store rebuilding the state from the rows, caching the area once, and
       caching the draft threshold until the next generation lands.
 - [x] Module functions: the draft threshold at zero, one, k and more than the boxes; the
-      detector's expectation per tile; the empty estimate; the preparation steps; the
+      detector's box count per tile; the empty estimate; the preparation steps; the
       prediction routes (bulk get, by id, 404, create, 400).
 - [x] 52 tests pass with `test_images.py`, run from the API image on the host network:
       `podman run --rm --network host --add-host prong_dev_valkey:127.0.0.1 -v ./airial_api:/app -w /app --entrypoint "" localhost/airial-core-infrastructure_pronghorn-api-dev:latest .venv/bin/python -m pytest testing -q`

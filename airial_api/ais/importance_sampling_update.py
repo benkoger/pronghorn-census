@@ -58,26 +58,36 @@ class ImportanceSamplingUpdate:
             self.variance_normalizer.append(0)
         if latest_mean is None:
             latest_mean = np.mean(self.estimators)
-        for tau in range(self.N):
-            q_tau = self.qs[tau][index]
-            mean_now = latest_mean - self.prefixes[tau]
-            if self.variance_weighter == 'uniform':
-                self.variance_normalizer[tau] += 1
-                self.v1[tau] += self.helper1[tau] + np.mean(q_tau / q[index])
-                self.v2[tau] += self.helper2[tau] + np.mean(np.array(f) / q[index])
-                self.v3[tau] += self.helper3[tau] + np.mean(q_tau / q[index] * np.square(np.array(f) / q_tau))
-            elif self.variance_weighter == 'LURE':
-                S = np.sum(mask)
-                self.variance_normalizer[tau] += 1/S/(S-1)
-                self.v1[tau] += (self.helper1[tau] + np.mean(q_tau / q[index]))/S/(S-1)
-                self.v2[tau] += (self.helper2[tau] + np.mean(np.array(f) / q[index]))/S/(S-1)
-                self.v3[tau] += (self.helper3[tau] + np.mean(q_tau / q[index] * np.square(np.array(f) / q_tau)))/S/(S-1)
-            self.variance_estimates[tau] = (self.v1[tau] * np.square(mean_now) + self.v3[tau] - 2 * self.v2[tau] * mean_now)/ self.variance_normalizer[tau]/len(f)
-            diff_prob = self.qs[tau][new_index]
-            diff_f = np.array(new_f)
-            self.helper1[tau] += np.sum(diff_prob)
-            self.helper2[tau] += np.sum(diff_f)
-            self.helper3[tau] += np.sum(diff_prob * np.square(diff_f/diff_prob))
+        # Every earlier step's running sums at once, element for element the same arithmetic as a
+        # loop over them
+        f_arr = np.array(f)
+        q_now = q[index]
+        q_tau = np.array([q_t[index] for q_t in self.qs])   # (N, len(index))
+        mean_now = latest_mean - np.array(self.prefixes[:self.N])
+        normalizer = np.array(self.variance_normalizer, dtype=float)
+        v1, v2, v3 = (np.array(v, dtype=float) for v in (self.v1, self.v2, self.v3))
+        h1, h2, h3 = (np.array(h, dtype=float) for h in (self.helper1, self.helper2, self.helper3))
+        if self.variance_weighter == 'uniform':
+            normalizer += 1
+            v1 += h1 + np.mean(q_tau / q_now, axis=1)
+            v2 += h2 + np.mean(f_arr / q_now)
+            v3 += h3 + np.mean(q_tau / q_now * np.square(f_arr / q_tau), axis=1)
+        elif self.variance_weighter == 'LURE':
+            S = np.sum(mask)
+            normalizer += 1/S/(S-1)
+            v1 += (h1 + np.mean(q_tau / q_now, axis=1))/S/(S-1)
+            v2 += (h2 + np.mean(f_arr / q_now))/S/(S-1)
+            v3 += (h3 + np.mean(q_tau / q_now * np.square(f_arr / q_tau), axis=1))/S/(S-1)
+        variances = (v1 * np.square(mean_now) + v3 - 2 * v2 * mean_now) / normalizer / len(f)
+        diff_prob = np.array([q_t[new_index] for q_t in self.qs])   # (N, len(new_index))
+        diff_f = np.array(new_f)
+        h1 += np.sum(diff_prob, axis=1)
+        h2 += np.sum(diff_f)
+        h3 += np.sum(diff_prob * np.square(diff_f / diff_prob), axis=1)
+        self.variance_normalizer = list(normalizer)
+        self.v1, self.v2, self.v3 = list(v1), list(v2), list(v3)
+        self.helper1, self.helper2, self.helper3 = list(h1), list(h2), list(h3)
+        self.variance_estimates = list(variances)
 
         self.fs.extend(new_f)
 
