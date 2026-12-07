@@ -275,7 +275,12 @@ def create_ra_presigned_get(body: CreateReviewedAreaPresignedGetReq):
 
     response = s3.generate_presigned_url(
         "get_object",
-        Params={"Bucket": current_app.config["BUCKET_NAME"], "Key": ra.ra_key},
+        Params={
+            "Bucket": current_app.config["BUCKET_NAME"],
+            "Key": ra.ra_key,
+            # A crop downloaded ahead is shown from the browser's cache
+            "ResponseCacheControl": "private, max-age=3600",
+        },
         ExpiresIn=3600,
     )
 
