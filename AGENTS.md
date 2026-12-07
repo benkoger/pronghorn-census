@@ -188,3 +188,21 @@ When modifying this repository, follow these principles:
    * Google Python Style Guide summary, `Args:`, `Returns:`, and `Raises:` where appropriate.
    * Standardized Flasgger/OpenAPI YAML specification block separated by `---` defining all `parameters:` (path, query, body with types, schemas, and descriptions) and `responses:` (HTTP status codes with descriptions).
    * Dual-identifier path routes (`<int:id>` and `<uuid:id>`) must declare parameter schemas using `schema: oneOf: [- type: integer, - type: string, format: uuid]`.
+9. **Report and track discovered bugs separately**: Follow Section 9 whenever you uncover a pre-existing or out-of-scope bug.
+
+---
+
+## 9. Discovered Bug & Issue Tracking Workflow
+
+To keep feature/test branches focused and ensure bugs are properly tracked in GitLab, follow this process whenever you discover a bug outside the current task's scope:
+
+1. **Ask the user how to proceed**:
+   * Summarize the bug, affected file(s), and root cause.
+   * Ask whether they want it **fixed right away** or **just documented** for later.
+2. **Document the bug in GitLab (`glab`)**:
+   * Create a GitLab issue (`glab issue create --label "Bug" ...`) describing the symptom, root cause, and expected behavior.
+   * If the user only wants it documented, stop here and report the issue link.
+3. **Fix on a dedicated branch off `indev`** (when the user wants it fixed right away):
+   * Do **not** bundle the fix into an unrelated feature or test branch.
+   * Create a new branch off `origin/indev` (e.g., `fix/<short-description>`), implement and verify the fix, commit, and push.
+   * Open a Merge Request targeting `indev` (`glab mr create --target-branch indev ...`) that references the issue (e.g., `Closes #<issue_id>`).
