@@ -37,7 +37,7 @@ PostgreSQL whenever it is missing. The survey map and the abundance terms are sp
   seconds to compute and is fixed for a measurement, so the estimate route computes it
   once under its own statement timeout and keeps it under `am_area_<uuid>`.
 - The serving state is one msgpacked `MeasurementState` under `am_state_<uuid>` in Valkey,
-  written on a miss and after each new generation, dropped on delete and reset.
+  written on a miss and after each new generation, dropped on delete and reset, and expiring 24 hours after the measurement finishes.
 - The estimator is rebuilt from the stored proposals and the review log on every request,
   so every gunicorn worker serves the same next unit and reports the same estimate.
 - Nothing at module level changes between requests. No S3 for proposals or state; S3 holds
@@ -126,7 +126,7 @@ PostgreSQL whenever it is missing. The survey map and the abundance terms are sp
 | Two workers serve `next-unit` at once | The advisory lock serialises them; both return the same pending unit. |
 | Reviewer submits a tile with no boxes | Counted as zero; the next unit is served. |
 | Refit due (cadence reached, no new generation yet) | 409 waiting for the refit; the view polls every five seconds. |
-| Tiles exhausted | The measurement finishes with the estimate so far; `next-unit` returns 204; the cache keys stay for the estimate. |
+| Tiles exhausted | The measurement finishes with the estimate so far; `next-unit` returns 204; the cache keys expire after 24 hours. |
 | `create_tiles` on images that already have tiles | Skipped; the survey's tiles are returned. |
 | `create_tiles` with `image_ids` | Only those images are cut. |
 | Measurement deleted | Generations and units cascade; the cache keys are dropped. |

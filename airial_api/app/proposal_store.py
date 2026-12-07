@@ -24,6 +24,12 @@
 #                                 at that score, placed on the ground. Seconds
 #                                 to place, so placed once per generation.
 #
+# The keys of a measurement under review do not expire. Once it is finished
+# (by the reviewer or by running out of tiles) they live for FINISHED_TTL, on
+# the keys already there and on any written afterwards, so a finished
+# measurement leaves the cache by itself. Its estimate and a resume rebuild
+# them from the rows, which takes seconds. Resuming lifts the expiry.
+#
 # Nothing is held in the process: every worker reads the same keys and the
 # same rows.
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -42,6 +48,8 @@ from database.object_models.project_management.active_measurements import (
 
 # A Flask-Caching timeout of 0 never expires; the keys are dropped by release.
 NO_EXPIRY = 0
+# Seconds a finished measurement's keys stay in the cache.
+FINISHED_TTL = 86_400
 
 
 def _state_key(measurement: ActiveMeasurement) -> str:
@@ -64,6 +72,28 @@ def _boxes_key(measurement: ActiveMeasurement) -> str:
     return f"am_boxes_{measurement.uuid}"
 
 
+def _keys(measurement: ActiveMeasurement) -> tuple[str, ...]:
+    return (
+        _state_key(measurement),
+        _terms_key(measurement),
+        _area_key(measurement),
+        _threshold_key(measurement),
+        _boxes_key(measurement),
+    )
+
+
+def _timeout(measurement: ActiveMeasurement) -> int:
+    """The expiry of a key written for `measurement`, in seconds."""
+    return NO_EXPIRY if measurement.final_count is None else FINISHED_TTL
+
+
+def _set_expiry(measurement: ActiveMeasurement, timeout: int) -> None:
+    """Rewrites the measurement's cached keys with `timeout`."""
+    for key in _keys(measurement):
+        if (cached := cache.get(key)) is not None:
+            cache.set(key, cached, timeout=timeout)
+
+
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
@@ -81,7 +111,7 @@ def load(measurement: ActiveMeasurement) -> MeasurementState | None:
         proposals, measurement.random_seed, measurement.retraining_cadence
     )
     if state is not None:
-        cache.set(_state_key(measurement), state.to_cache(), timeout=NO_EXPIRY)
+        cache.set(_state_key(measurement), state.to_cache(), timeout=_timeout(measurement))
 
     return state
 
@@ -116,7 +146,7 @@ def load_terms(measurement: ActiveMeasurement) -> SurveyTerms | None:
         return None
 
     terms = SurveyTerms(**measurement.terms)
-    cache.set(_terms_key(measurement), terms.to_cache(), timeout=NO_EXPIRY)
+    cache.set(_terms_key(measurement), terms.to_cache(), timeout=_timeout(measurement))
     return terms
 
 
@@ -125,7 +155,7 @@ def save_terms(
 ) -> SurveyTerms:
     """Stores the survey terms on the measurement, replacing any before."""
     base.execute(abundance.set_terms, measurement, terms)
-    cache.set(_terms_key(measurement), terms.to_cache(), timeout=NO_EXPIRY)
+    cache.set(_terms_key(measurement), terms.to_cache(), timeout=_timeout(measurement))
     return terms
 
 
@@ -143,7 +173,7 @@ def load_boxes(
     boxes = base.execute(
         abundance.place_boxes, measurement, load_threshold(measurement, state)
     )
-    cache.set(_boxes_key(measurement), boxes.to_cache(), timeout=NO_EXPIRY)
+    cache.set(_boxes_key(measurement), boxes.to_cache(), timeout=_timeout(measurement))
     return boxes
 
 
@@ -163,7 +193,7 @@ def load_area(
         state.reviewed_area_ids,
     )
     if area is not None:
-        cache.set(_area_key(measurement), packb(area), timeout=NO_EXPIRY)
+        cache.set(_area_key(measurement), packb(area), timeout=_timeout(measurement))
     return area
 
 
@@ -195,19 +225,29 @@ def load_threshold(
     threshold = base.execute(
         activemeasurement.draft_threshold, measurement, float(state.raw.sum())
     )
-    cache.set(_threshold_key(measurement), packb(threshold), timeout=NO_EXPIRY)
+    cache.set(_threshold_key(measurement), packb(threshold), timeout=_timeout(measurement))
     return threshold
+
+
+def retire(measurement: ActiveMeasurement) -> None:
+    """Puts FINISHED_TTL on the keys of a measurement that has finished.
+
+    Its estimate is still read and it can be resumed, so the keys are not
+    dropped at once; they expire, and are rebuilt from the rows if needed
+    after that.
+    """
+    _set_expiry(measurement, FINISHED_TTL)
+
+
+def keep(measurement: ActiveMeasurement) -> None:
+    """Lifts the expiry from the keys of a measurement that was resumed."""
+    _set_expiry(measurement, NO_EXPIRY)
 
 
 def release(measurement: ActiveMeasurement) -> None:
     """Drops the cached state, terms, area, threshold and boxes.
 
-    For a measurement that is deleted or reset. A finished one keeps its
-    keys: its estimate is still read, it can be resumed, and the state, area
-    and boxes take seconds each to rebuild.
+    For a measurement that is deleted or reset.
     """
-    cache.delete(_state_key(measurement))
-    cache.delete(_terms_key(measurement))
-    cache.delete(_area_key(measurement))
-    cache.delete(_threshold_key(measurement))
-    cache.delete(_boxes_key(measurement))
+    for key in _keys(measurement):
+        cache.delete(key)
