@@ -7,8 +7,13 @@ import pytest
 from flask.testing import FlaskClient
 from testing_core import APITester
 
+from app.extensions import base
 from database.object_models.core.annotations import Annotation
-from database.object_models.core.images import ReviewedArea
+from database.object_models.core.images import (
+    Image,
+    ReviewedArea,
+    UpdateReviewedAreaReq,
+)
 
 IMAGE_ID = 1047
 IMAGE_UUID = "26be495e-3ec2-41c8-ba14-d0b65726bb67"
@@ -60,6 +65,12 @@ class TestReviewedAreas(APITester):
         for item in data:
             ReviewedArea.Response.model_validate(item)
 
+    @staticmethod
+    def _get_parent_images(crops: list[dict[str, Any]]) -> dict[int, Image]:
+        """Fetch unique parent Image records for a list of serialized reviewed areas."""
+        image_ids = {item["image_id"] for item in crops}
+        return {image_id: base.get(Image, image_id) for image_id in image_ids}
+
     def test_get_reviewed_areas_by_survey_id(self, auth_client: FlaskClient) -> None:
         """Verify filtering reviewed areas by survey UUID.
 
@@ -73,9 +84,11 @@ class TestReviewedAreas(APITester):
 
         data = response.get_json()
         assert isinstance(data, list)
+        assert data
+        images = self._get_parent_images(data)
         for item in data:
             ReviewedArea.Response.model_validate(item)
-            assert item.survey_id == SURVEY_ID
+            assert images[item["image_id"]].survey_id == SURVEY_ID
 
     def test_get_reviewed_areas_by_herd_unit_id(self, auth_client: FlaskClient) -> None:
         """Verify filtering reviewed areas by herd unit UUID.
@@ -91,8 +104,11 @@ class TestReviewedAreas(APITester):
 
         data = response.get_json()
         assert isinstance(data, list)
+        assert data
+        images = self._get_parent_images(data)
         for item in data:
             ReviewedArea.Response.model_validate(item)
+            assert images[item["image_id"]].herd_unit_id == HERD_UNIT_ID
 
     def test_get_reviewed_areas_paginated(self, auth_client: FlaskClient) -> None:
         """Verify paginated reviewed area listing response format.
@@ -134,8 +150,10 @@ class TestReviewedAreas(APITester):
 
         data = response.get_json()
         assert isinstance(data, list)
+        assert data
         for item in data:
             ReviewedArea.Response.model_validate(item)
+            assert search_term.lower() in item["name"].lower()
 
     def test_get_reviewed_areas_filter_type(self, auth_client: FlaskClient) -> None:
         """Verify filtering reviewed areas by activity type.
@@ -151,6 +169,7 @@ class TestReviewedAreas(APITester):
 
         data = response.get_json()
         assert isinstance(data, list)
+        assert data
         for item in data:
             ReviewedArea.Response.model_validate(item)
             assert item["type"] == "auto cropper"
@@ -339,6 +358,22 @@ class TestReviewedAreas(APITester):
     # 6. PATCH Set-Reviewed Workflow (UUID and Integer ID)
     # -------------------------------------------------------------------------
 
+    @staticmethod
+    def _assert_set_reviewed_persists(
+        auth_client: FlaskClient, sample_crop: dict[str, Any], identifier: str | int
+    ) -> None:
+        """Reset reviewed_by_user_id to 0, call set-reviewed, and verify DB persistence."""
+        ra_id = sample_crop["reviewed_area_id"]
+        base.update(ReviewedArea, ra_id, UpdateReviewedAreaReq(reviewed_by_user_id=0))
+        assert base.get(ReviewedArea, ra_id).reviewed_by_user_id == 0
+
+        response = auth_client.patch(f"{RA_URL}/{identifier}/set-reviewed")
+        assert response.status_code == 200
+
+        data = response.get_json()
+        ReviewedArea.Response.model_validate(data)
+        assert base.get(ReviewedArea, ra_id).reviewed_by_user_id == 1
+
     def test_set_reviewed_by_uuid(
         self, auth_client: FlaskClient, sample_crop: dict[str, Any]
     ) -> None:
@@ -348,11 +383,7 @@ class TestReviewedAreas(APITester):
             auth_client (FlaskClient): Authenticated test client fixture.
             sample_crop (dict[str, Any]): Sample crop fixture.
         """
-        response = auth_client.patch(f"{RA_URL}/{sample_crop['uuid']}/set-reviewed")
-        assert response.status_code == 200
-
-        data = response.get_json()
-        ReviewedArea.Response.model_validate(data)
+        self._assert_set_reviewed_persists(auth_client, sample_crop, sample_crop["uuid"])
 
     def test_set_reviewed_by_int_id(
         self, auth_client: FlaskClient, sample_crop: dict[str, Any]
@@ -363,13 +394,9 @@ class TestReviewedAreas(APITester):
             auth_client (FlaskClient): Authenticated test client fixture.
             sample_crop (dict[str, Any]): Sample crop fixture.
         """
-        response = auth_client.patch(
-            f"{RA_URL}/{sample_crop['reviewed_area_id']}/set-reviewed"
+        self._assert_set_reviewed_persists(
+            auth_client, sample_crop, sample_crop["reviewed_area_id"]
         )
-        assert response.status_code == 200
-
-        data = response.get_json()
-        ReviewedArea.Response.model_validate(data)
 
     def test_set_reviewed_not_found(self, auth_client: FlaskClient) -> None:
         """Verify 404 response when setting reviewed on a non-existent area.
