@@ -497,8 +497,8 @@ def create_chunk_presigned_put(body: CreatePresignedPutReq):
 
 @imageBp.post("/create-multipart-upload")
 @login_required
+@roles_required("admin")
 @validate()
-@body_permission_required("access")
 def create_multipart_upload(body: CreateImageMultiPartUploadReq):
     """Initiates a new multipart upload.
 
@@ -539,8 +539,8 @@ def create_multipart_upload(body: CreateImageMultiPartUploadReq):
 
 @imageBp.post("/complete-multipart-upload")
 @login_required
+@roles_required("admin")
 @validate()
-@body_permission_required("access")
 def complete_upload(body: CompleteMultiPartUploadReq):
     """Completes a new multipart upload.
 
@@ -582,8 +582,8 @@ def complete_upload(body: CompleteMultiPartUploadReq):
 
 @imageBp.post("/abort-multipart-upload")
 @login_required
+@roles_required("admin")
 @validate()
-@body_permission_required("access")
 def abort_upload(body: AbortMultiPartUploadReq):
     """Abort an ongoing multipart upload.
 

@@ -52,8 +52,9 @@ def query_permission_required(permission: str):
         @wraps(f)
         def decorated_view(*args, **kwargs):
             query = kwargs.get("query") or getattr(request, "query_params", None)
-            if isinstance(query, RequestBase):
-                authorize_targets(query.auth_targets(), permission=permission)
+            if not isinstance(query, RequestBase):
+                abort(500, "Missing or invalid RequestBase query model for authorization.")
+            authorize_targets(query.auth_targets(), permission=permission)
 
             return f(*args, **kwargs)
 
@@ -69,8 +70,9 @@ def body_permission_required(permission: str):
         @wraps(f)
         def decorated_view(*args, **kwargs):
             body = kwargs.get("body") or getattr(request, "body_params", None)
-            if isinstance(body, RequestBase):
-                authorize_targets(body.auth_targets(), permission=permission)
+            if not isinstance(body, RequestBase):
+                abort(500, "Missing or invalid RequestBase body model for authorization.")
+            authorize_targets(body.auth_targets(), permission=permission)
 
             return f(*args, **kwargs)
 
@@ -96,17 +98,26 @@ def bulk_permission_required(
                 or getattr(request, "query_params", None)
             )
             if isinstance(req, BulkRequest):
-                if model_cls is not None and model_cls.__spice_type__ is not None:
-                    authorize_targets(
-                        [(model_cls, req.object_ids)],
-                        permission=permission,
-                        allow_missing=allow_missing,
+                if model_cls is None or model_cls.__spice_type__ is None:
+                    abort(
+                        500,
+                        "Missing SpiceDB model class for BulkRequest authorization.",
                     )
+                authorize_targets(
+                    [(model_cls, req.object_ids)],
+                    permission=permission,
+                    allow_missing=allow_missing,
+                )
             elif isinstance(req, BatchRequest):
                 authorize_targets(
                     req.auth_targets(),
                     permission=permission,
                     allow_missing=allow_missing,
+                )
+            else:
+                abort(
+                    500,
+                    "Missing or invalid BulkRequest/BatchRequest model for authorization.",
                 )
 
             return f(*args, **kwargs)

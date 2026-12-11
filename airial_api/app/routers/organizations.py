@@ -4,7 +4,7 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import body_permission_required
+from app.decorators import roles_required
 from app.extensions import base
 from database.object_models.user_management import Organization, createOrganizationReq
 
@@ -16,8 +16,8 @@ orgBp = Blueprint("organizations", __name__, url_prefix="/api/v1/organizations")
 
 @orgBp.post("")
 @login_required
+@roles_required("root")
 @validate()
-@body_permission_required("access")
 def create(body: createOrganizationReq):
     """Create a new organization using the schema-driven base._insert.
 
@@ -40,7 +40,9 @@ def create(body: createOrganizationReq):
       400:
         description: Validation error or invalid payload.
       401:
-        description: User not authorized to create organizations.
+        description: User not authenticated.
+      403:
+        description: User does not have the root role required to create organizations.
       409:
         description: Organization name already exists.
       500:

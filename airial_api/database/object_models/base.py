@@ -105,8 +105,14 @@ class RequestBase(BaseModel):
     """Base class for all API query and body request schemas."""
 
     def auth_targets(self) -> list[AuthTarget]:
-        """Return `(DBbase_cls, id_or_ids)` pairs requiring SpiceDB checks."""
-        return []
+        """Return `(DBbase_cls, id_or_ids)` pairs requiring SpiceDB checks.
+
+        Raises:
+            NotImplementedError: When a subclass has not declared its targets.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement auth_targets()."
+        )
 
 
 class IdQuery(RequestBase):

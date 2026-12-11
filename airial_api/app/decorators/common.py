@@ -19,6 +19,8 @@ from database.object_models.base import (
 )
 from database.object_models.user_management.users import User
 
+SPICE_BATCH = 500
+
 
 def _split_target_values(
     value: Any,
@@ -89,8 +91,10 @@ def authorize_targets(
     grouped_expected: dict[type[DBbase], list[UUID]] = defaultdict(list)
 
     for model_cls, raw_value in targets:
-        if model_cls.__spice_type__ is None or raw_value is None:
-            continue
+        if model_cls.__spice_type__ is None:
+            abort(500, f"{model_cls.__name__} does not define __spice_type__.")
+        if raw_value is None:
+            abort(500, f"Received None authorization target for {model_cls.__name__}.")
         pks, expected = _split_target_values(raw_value)
         grouped_pks[model_cls].extend(pks)
         grouped_expected[model_cls].extend(expected)
@@ -102,7 +106,7 @@ def authorize_targets(
     for model_cls, raw_pks in grouped_pks.items():
         spice_type = model_cls.__spice_type__
         if spice_type is None:
-            continue
+            abort(500, f"{model_cls.__name__} does not define __spice_type__.")
 
         unique_pks = list(dict.fromkeys(raw_pks))
         unique_expected = list(dict.fromkeys(grouped_expected[model_cls]))
@@ -129,9 +133,15 @@ def authorize_targets(
         return
 
     consistency = Consistency(fully_consistent=True)
-    bulk_res = base.bulk_check_permission(check_items, consistency=consistency)
+    for start in range(0, len(check_items), SPICE_BATCH):
+        chunk_items = check_items[start : start + SPICE_BATCH]
+        chunk_targets = check_targets[start : start + SPICE_BATCH]
+        bulk_res = base.bulk_check_permission(chunk_items, consistency=consistency)
 
-    for i, pair in enumerate(bulk_res.pairs):
-        if pair.item.permissionship != CheckPermissionResponse.PERMISSIONSHIP_HAS_PERMISSION:
-            obj_type, obj_id = check_targets[i]
-            abort(401, str(AuthorizationFailure(user.id, permission, obj_type, obj_id)))
+        for i, pair in enumerate(bulk_res.pairs):
+            if (
+                pair.item.permissionship
+                != CheckPermissionResponse.PERMISSIONSHIP_HAS_PERMISSION
+            ):
+                obj_type, obj_id = chunk_targets[i]
+                abort(401, str(AuthorizationFailure(user.id, permission, obj_type, obj_id)))
