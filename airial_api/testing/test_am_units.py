@@ -8,12 +8,13 @@ import pytest
 from flask.testing import FlaskClient
 from testing_core import APITester
 
-from app.extensions import base, cache
+from app.extensions import cache
 from database.object_models.core.am_units import AmUnit
 
 AM_UNITS_URL = "/api/v1/am-units"
 AM_URL = "/api/v1/active-measurements"
-SURVEY = {"pkey": 1, "uuid": "f4c0b5e0-af30-46fa-a276-6169932b6a34"}
+HERD_UNIT = {"pkey": 1, "uuid": "4317a307-9595-4116-be11-c7584561dd8d"}
+PROJECT = {"pkey": 1, "uuid": "58bb015b-cc74-45a2-b986-def9173cdf86"}
 LABEL = {"pkey": 3, "uuid": "d36185ab-1ae4-42f9-86b8-ec2f98f67693"}
 MODEL = {"pkey": 2, "uuid": "f5f4caad-1fd4-46a7-982e-21d396a36d48"}
 IMAGE_UUID = "26be495e-3ec2-41c8-ba14-d0b65726bb67"
@@ -38,20 +39,23 @@ class TestAmUnits(APITester):
         Yields:
             dict[str, Any]: Serialized active measurement dictionary.
         """
-
-        def _clear(cursor, _db) -> None:
-            cursor.execute(
-                "DELETE FROM projectmanagement.active_measurements "
-                "WHERE survey_id = %(sid)s;",
-                {"sid": SURVEY["pkey"]},
-            )
-
-        base.execute(_clear)
+        survey_res = auth_client.post(
+            "/api/v1/surveys",
+            json={
+                "name": f"AmUnitSurvey_{uuid4().hex[:8]}",
+                "survey_date": "2025-07-01T00:00:00Z",
+                "herd_unit_ids": HERD_UNIT,
+                "project_ids": PROJECT,
+            },
+        )
+        assert survey_res.status_code == 201
+        survey_data = survey_res.get_json()
+        survey_ids = {"pkey": survey_data["survey_id"], "uuid": survey_data["uuid"]}
 
         res = auth_client.post(
             AM_URL,
             json={
-                "survey_ids": SURVEY,
+                "survey_ids": survey_ids,
                 "label_ids": LABEL,
                 "random_seed": 42,
                 "retraining_cadence": 0,
