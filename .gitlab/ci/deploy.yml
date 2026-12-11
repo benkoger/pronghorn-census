@@ -1,0 +1,29 @@
+.deploy-template:
+  stage: deploy
+  image: quay.io/ansible/creator-ee:latest
+  before_script:
+    - eval $(ssh-agent -s)
+    echo "TESTING_SSH_KEY" | base64-d | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - ssh-keyscan -H pronghorn-count-dev.arcc.uwy.edu >> ~/.ssh/known_hosts
+    - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/airial-software/airial-ansible.git" /tmp/ansible
+  script:
+    - ansible-playbook -i /tmp/ansible/inventory/hosts.yml /tmp/ansible/playbooks/deploy.yml -e "target_hosts=${TARGET_ENV}"
+
+deploy:test:
+  extends: .deploy_template
+  variables:
+    TARGET_HOST: pronghorn-count-test.arcc.uwyo.edu
+    TARGET_ENV: test
+  rules:
+    # - if: $CI_COMMIT_BRANCH == "indev" && $CI_PIPELINE_SOURCE == "push"
+
+# deploy:prod:
+#   extends: .deploy_template
+#   variables:
+#     TARGET_HOST: <prod-hostname>.arcc.uwyo.edu
+#     TARGET_ENV: prod
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == "main"
+#       when: manual
