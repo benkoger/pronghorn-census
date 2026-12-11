@@ -8,7 +8,7 @@ from flask_login import current_user, login_required
 from flask_pydantic import validate
 from msgpack import unpackb
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.project_management import (
     Project,
@@ -39,7 +39,6 @@ projectBp = Blueprint("projects", __name__, url_prefix="/api/v1/projects")
 
 @projectBp.get("")
 @login_required
-@permission_required("access")
 @validate()
 def get_all():
     """Retrieve all projects belonging to the currently active session organization.
@@ -72,7 +71,7 @@ def get_all():
 @projectBp.get("/<int:project_id>")
 @projectBp.get("/<uuid:project_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Project, "project_id", "access")
 def get_by_id(project_id: int | UUID):
     """Request a project object from the database using its integer PK or UUID.
 
@@ -115,8 +114,8 @@ def get_by_id(project_id: int | UUID):
 
 @projectBp.get("/<int:project_id>/models")
 @projectBp.get("/<uuid:project_id>/models")
-@permission_required("access")
 @login_required
+@path_permission_required(Project, "project_id", "access")
 def get_models(project_id: int | UUID):
     """Retrieve all models associated with a specific project.
 
@@ -166,7 +165,7 @@ def get_models(project_id: int | UUID):
 @projectBp.get("/<int:project_id>/herd-units")
 @projectBp.get("/<uuid:project_id>/herd-units")
 @login_required
-@permission_required("access")
+@path_permission_required(Project, "project_id", "access")
 def get_herd_units(project_id: int | UUID):
     """Retrieve all herd units associated with a specific project.
 
@@ -218,7 +217,7 @@ def get_herd_units(project_id: int | UUID):
 @projectBp.get("/<int:project_id>/surveys")
 @projectBp.get("/<uuid:project_id>/surveys")
 @login_required
-@permission_required("access")
+@path_permission_required(Project, "project_id", "access")
 def get_surveys(project_id: int | UUID):
     """Retrieve all surveys associated with a specific project.
 
@@ -268,7 +267,7 @@ def get_surveys(project_id: int | UUID):
 @projectBp.get("/<int:project_id>/schemas")
 @projectBp.get("/<uuid:project_id>/schemas")
 @login_required
-@permission_required("access")
+@path_permission_required(Project, "project_id", "access")
 def get_schemas(project_id: int | UUID):
     """Retrieve all schemas associated with a specific project.
 
@@ -318,8 +317,8 @@ def get_schemas(project_id: int | UUID):
 
 @projectBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create(body: createProjectReq):
     """Create a new project object.
 
@@ -360,7 +359,7 @@ def create(body: createProjectReq):
 @projectBp.delete("/<int:project_id>")
 @projectBp.delete("/<uuid:project_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Project, "project_id", "access")
 def delete(project_id: int | UUID):
     """Delete a project by its integer ID or UUID.
 

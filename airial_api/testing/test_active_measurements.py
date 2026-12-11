@@ -10,9 +10,10 @@
 # Cache keys written by the routes are dropped after each test.
 
 import io
+from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Any, ClassVar
-from uuid import uuid4
+from typing import Any, ClassVar, cast
+from uuid import UUID, uuid4
 
 import numpy as np
 import pytest
@@ -26,13 +27,28 @@ from ais.overlap import coverage_weights
 from app import proposal_store
 from app.extensions import base, cache
 from crop_generator import cluster_windows
+from database.errors import MeasurementBlocked
 from database.modules import activemeasurement as am
+from database.object_models.base import Keyring
 from database.object_models.core.am_units import AmUnit
-from database.object_models.core.images import ReviewedArea
+from database.object_models.core.images import (
+    CreateImageReq,
+    CreateReviewedAreaReq,
+    Image,
+    ReviewedArea,
+)
 from database.object_models.core.predictions import Prediction
 from database.object_models.project_management.active_measurements import (
     ActiveMeasurement,
+    CreateProposalReq,
 )
+from database.object_models.project_management.models import Model
+from database.object_models.project_management.surveys import (
+    CreateSurveyReq,
+    Survey,
+    SurveyStatus,
+)
+from testing.mock_spicedb import MockSpiceClient
 
 AM = "/api/v1/active-measurements"
 
@@ -376,6 +392,89 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert res.get_json()["generation"] == 1
         rows = auth_client.get(f"{AM}/{measurement['uuid']}/proposals").get_json()
         assert [r["generation"] for r in rows] == [0, 1]
+
+    def test_proposal_denies_unauthorized_reviewed_area(
+        self, auth_client, measurement, tiles
+    ):
+        """Verify SpiceDB denial on any reviewed_area_id rejects the proposal with 401."""
+        ids = [t["reviewed_area_id"] for t in tiles]
+        spice_client = cast(MockSpiceClient, base._spice_client)
+        with spice_client.denied_for(resource_ids=[tiles[0]["uuid"]]):
+            res = auth_client.post(
+                f"{AM}/{measurement['uuid']}/proposals",
+                json={
+                    "reviewed_area_ids": ids,
+                    "raw": [1.0] * len(ids),
+                    "proposal": [1.0] * len(ids),
+                    "n_labels": 0,
+                    "alpha": 0.5,
+                },
+            )
+        assert res.status_code == 401
+        assert auth_client.get(f"{AM}/{measurement['uuid']}/proposals").get_json() == []
+
+    def test_proposal_rejects_foreign_survey_reviewed_area(
+        self, app, auth_client, measurement, tiles
+    ):
+        """Verify reviewed_area_ids from another survey are rejected with 409."""
+        with app.app_context():
+            foreign_survey = base.insert(
+                Survey,
+                CreateSurveyReq(
+                    project_ids=Keyring(
+                        1, UUID("58bb015b-cc74-45a2-b986-def9173cdf86")
+                    ),
+                    herd_unit_ids=Keyring(
+                        1, UUID("4317a307-9595-4116-be11-c7584561dd8d")
+                    ),
+                    survey_date=datetime(2024, 6, 27, 18, 0, tzinfo=UTC),
+                    name="foreign-survey",
+                    status=SurveyStatus.UPLOADED,
+                ),
+            )
+            foreign_image = base.insert(
+                Image,
+                CreateImageReq(
+                    name="foreign-image.jpg",
+                    herd_unit_ids=Keyring(
+                        1, UUID("4317a307-9595-4116-be11-c7584561dd8d")
+                    ),
+                    survey_ids=Keyring(foreign_survey.survey_id, foreign_survey.uuid),
+                    img_key="foreign/image.jpg",
+                    image_length_px=100,
+                    image_width_px=100,
+                ),
+            )
+            foreign_ra = base.insert(
+                ReviewedArea,
+                CreateReviewedAreaReq(
+                    image_ids=Keyring(foreign_image.image_id, foreign_image.uuid),
+                    name="foreign-tile",
+                    area_tx=0,
+                    area_ty=0,
+                    area_bx=10,
+                    area_by=10,
+                    reviewed_area_length_px=10,
+                    reviewed_area_width_px=10,
+                    ra_key="foreign/tile.jpg",
+                ),
+            )
+
+        ids = [t["reviewed_area_id"] for t in tiles[:-1]] + [
+            foreign_ra.reviewed_area_id
+        ]
+        res = auth_client.post(
+            f"{AM}/{measurement['uuid']}/proposals",
+            json={
+                "reviewed_area_ids": ids,
+                "raw": [1.0] * len(ids),
+                "proposal": [1.0] * len(ids),
+                "n_labels": 0,
+                "alpha": 0.5,
+            },
+        )
+        assert res.status_code == 409
+        assert auth_client.get(f"{AM}/{measurement['uuid']}/proposals").get_json() == []
 
     # -------------------------------------------------------------------------
     # 5. Serving, review and the estimate
@@ -937,6 +1036,69 @@ class TestActiveMeasurementUnits:
         assert cluster_windows([[0, 0, 300, 300]], 1000, 1000, 100) == [
             (100, 100, 200, 200)
         ]
+
+    def test_create_proposal_req_auth_targets(self):
+        """Verify CreateProposalReq declares reviewed_area_ids and optional model_id."""
+        req = CreateProposalReq(
+            reviewed_area_ids=[10, 20],
+            raw=[1.0, 2.0],
+            proposal=[1.0, 2.0],
+        )
+        assert req.auth_targets() == [(ReviewedArea, [10, 20])]
+
+        req_with_model = CreateProposalReq(
+            reviewed_area_ids=[10],
+            raw=[1.0],
+            proposal=[1.0],
+            model_id=5,
+        )
+        assert req_with_model.auth_targets() == [(ReviewedArea, [10]), (Model, 5)]
+
+        empty_req = CreateProposalReq(reviewed_area_ids=[], raw=[], proposal=[])
+        assert empty_req.auth_targets() == []
+
+    def test_create_generation_rejects_foreign_survey_units(self, monkeypatch):
+        """Verify create_generation raises MeasurementBlocked for foreign reviewed_area_ids."""
+        monkeypatch.setattr(am, "get_proposals", lambda cursor, db, m: [])
+
+        class _FakeCursor:
+            row_factory = None
+
+            def execute(self, stmt, params):
+                self.params = params
+
+            def fetchall(self):
+                return [(10,)]
+
+        class _FakeDb:
+            def _insert(self, *args, **kwargs):
+                raise AssertionError("_insert must not be called for foreign units")
+
+        measurement = ActiveMeasurement(
+            active_measurement_id=1,
+            survey_id=42,
+            label_id=3,
+            random_seed=7,
+            retraining_cadence=0,
+            created=datetime(2024, 6, 27, 18, 0, tzinfo=UTC),
+            modified=datetime(2024, 6, 27, 18, 0, tzinfo=UTC),
+            uuid=UUID("00000000-0000-4000-8000-000000000001"),
+        )
+        proposal = Proposal(
+            generation=0,
+            n_labels=0,
+            reviewed_area_ids=[10, 99],
+            raw=np.array([1.0, 1.0]),
+            proposal=np.array([1.0, 1.0]),
+        )
+
+        with pytest.raises(MeasurementBlocked, match="99"):
+            am.create_generation(
+                cast(Any, _FakeCursor()),
+                cast(Any, _FakeDb()),
+                measurement,
+                proposal,
+            )
 
 
 class TestPredictions(APITester):

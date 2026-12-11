@@ -12,38 +12,19 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from ..base import Box, DBbase, Keyring, PrimaryKey, create_spice_update
+from ..base import (
+    AuthTarget,
+    Box,
+    DBbase,
+    Keyring,
+    ResourceRequest,
+    create_spice_update,
+)
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class PredictionQuery(BaseModel):
-    """Query parameters for prediction lookups."""
-
-    prediction_id: list[PrimaryKey]
-
-    @field_validator("prediction_id")
-    @classmethod
-    def ensure_list(cls, value: Any) -> list[PrimaryKey]:
-        """Ensure incoming prediction_id value is converted to a list.
-
-        Args:
-            value: Scalar primary key or list of primary keys.
-
-        Returns:
-            List of primary keys.
-        """
-        if isinstance(value, list):
-            return value
-        if value is None or value == "":
-            return []
-        return [value]
-
-
-# ---------------------------------------------------------------------------------------------------------------------------
-
-
-class CreatePredictionReq(BaseModel):
+class CreatePredictionReq(ResourceRequest):
     """Request schema for creating a single prediction."""
 
     image_ids: Keyring
@@ -55,11 +36,19 @@ class CreatePredictionReq(BaseModel):
     box_bx: int
     box_by: int
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return image and model authorization targets."""
+        from database.object_models.project_management.models import Model
+
+        from .images import Image
+
+        return [(Image, self.image_ids), (Model, self.model_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdatePredictionReq(BaseModel):
+class UpdatePredictionReq(ResourceRequest):
     """Request schema for updating an existing prediction."""
 
     reviewed_by_user_id: int | None = None
@@ -94,6 +83,7 @@ class Prediction(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "predictions")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("pred_id")
+    __spice_type__: ClassVar[str | None] = "prediction"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

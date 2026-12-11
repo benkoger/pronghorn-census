@@ -60,10 +60,16 @@ definition label {
 
 definition active_measurement {
   relation parent: survey
+
+  permission is_root = parent->is_root
+  permission access = parent->access + is_root
 }
 
 definition am_unit {
   relation parent: active_measurement
+
+  permission is_root = parent->is_root
+  permission access = parent->access + is_root
 }
 
 definition image {

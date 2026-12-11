@@ -12,23 +12,28 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict
 
-from ..base import DBbase, Keyring, create_spice_update
+from ..base import AuthTarget, DBbase, Keyring, ResourceRequest, create_spice_update
+from .projects import Project
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateHerdUnitReq(BaseModel):
+class CreateHerdUnitReq(ResourceRequest):
     """Request schema for creating a herd unit."""
 
     name: str
     project_ids: Keyring
     habitable_area: float | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent project authorization target."""
+        return [(Project, self.project_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateHerdUnitReq(BaseModel):
+class UpdateHerdUnitReq(ResourceRequest):
     """Request schema for updating a herd unit."""
 
     name: str | None = None
@@ -51,6 +56,7 @@ class HerdUnit(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("projectmanagement", "herd_units")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("herd_unit_id")
+    __spice_type__: ClassVar[str | None] = "herd_unit"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

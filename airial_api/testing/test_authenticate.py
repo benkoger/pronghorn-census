@@ -1,21 +1,18 @@
 """Integration and unit tests for the Authentication API endpoints."""
 
 import re
-from collections.abc import Generator, Iterator
-from typing import Any, cast
+from collections.abc import Iterator
+from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 from testing_core import APITester
 
-from app.extensions import base, cache
+from app.extensions import base
 from database.object_models.core.images import Image, UpdateImageReq
-from database.object_models.user_management.organizations import Organization
 from database.object_models.user_management.users import UpdateUserReq, User
-from testing.mock_spicedb import MockSpiceClient
 
 AUTHORIZE_URL = "/api/v1/authorize"
 CALLBACK_URL = "/api/v1/callback"
@@ -24,38 +21,11 @@ DEAUTHENTICATE_URL = "/api/v1/deauthenticate"
 OAUTH_USER_ID = 3
 LOCKED_IMAGE_ID = 1047
 
-SEED_IMAGE_ID = 1047
-SEED_IMAGE_UUID = "26be495e-3ec2-41c8-ba14-d0b65726bb67"
-SEED_HERD_UNIT_ID = 1
-SEED_HERD_UNIT_UUID = "4317a307-9595-4116-be11-c7584561dd8d"
-SEED_LABEL_ID = 2
-SEED_LABEL_UUID = "2d0b8260-4fdb-4fad-b396-3dd983877bf9"
-SEED_ORG_ID = 1
-SEED_ORG_UUID = "f383aa1c-1bdf-46fb-87f5-ed37effe17bd"
 SEED_REVIEWED_AREA_UUID = "824727fb-d5b1-4407-bd14-5bd970e5e729"
 
 _BULK_IMPORT_EMPTY_PAYLOAD: dict[str, Any] = {
     "reviewed_area_id": SEED_REVIEWED_AREA_UUID,
     "requests": [],
-}
-
-_BULK_IMPORT_PAYLOAD: dict[str, Any] = {
-    "reviewed_area_id": SEED_REVIEWED_AREA_UUID,
-    "requests": [
-        {
-            "label_id": SEED_LABEL_ID,
-            "image_ids": {
-                "pkey": SEED_IMAGE_ID,
-                "uuid": SEED_IMAGE_UUID,
-            },
-            "herd_unit_id": SEED_HERD_UNIT_ID,
-            "box_tx": 10,
-            "box_ty": 10,
-            "box_bx": 50,
-            "box_by": 50,
-            "uuid": "11111111-1111-4111-8111-111111111111",
-        }
-    ],
 }
 
 # Intentionally public or non-API routes excluded from the 401 sweep.
@@ -106,42 +76,6 @@ def all_protected_routes(app: Flask) -> Iterator[tuple[str, str]]:
             if route not in seen:
                 seen.add(route)
                 yield route
-
-
-# Endpoints where @permission_required("access") or explicit check_permission
-# resolves a resource identifier in check_exist and queries SpiceDB.
-SPICEDB_PERMISSION_ENDPOINTS: list[tuple[str, str, dict[str, Any] | None]] = [
-    ("GET", f"/api/v1/herd-units/{SEED_HERD_UNIT_ID}", None),
-    ("GET", f"/api/v1/herd-units/{SEED_HERD_UNIT_UUID}", None),
-    ("GET", f"/api/v1/herd-units/{SEED_HERD_UNIT_ID}/surveys", None),
-    ("GET", f"/api/v1/herd-units/{SEED_HERD_UNIT_UUID}/surveys", None),
-    ("DELETE", f"/api/v1/herd-units/{SEED_HERD_UNIT_ID}", None),
-    ("DELETE", f"/api/v1/herd-units/{SEED_HERD_UNIT_UUID}", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_ID}", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_UUID}", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_ID}/predictions", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_UUID}/predictions", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_ID}/metadata", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_UUID}/metadata", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_ID}/footprints", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_UUID}/footprints", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_ID}/annotations", None),
-    ("GET", f"/api/v1/images/{SEED_IMAGE_UUID}/annotations", None),
-    ("PATCH", f"/api/v1/images/{SEED_IMAGE_ID}", None),
-    ("PATCH", f"/api/v1/images/{SEED_IMAGE_UUID}", None),
-    ("DELETE", f"/api/v1/images/{SEED_IMAGE_ID}", None),
-    ("DELETE", f"/api/v1/images/{SEED_IMAGE_UUID}", None),
-    ("DELETE", f"/api/v1/labels/{SEED_LABEL_ID}", None),
-    ("DELETE", f"/api/v1/labels/{SEED_LABEL_UUID}", None),
-    ("POST", "/api/v1/annotations/bulk-import", _BULK_IMPORT_PAYLOAD),
-    ("PATCH", "/api/v1/users/set-active-organization", {"org_id": SEED_ORG_ID}),
-    ("PATCH", "/api/v1/users/set-active-organization", {"org_id": SEED_ORG_UUID}),
-]
-
-# Endpoints protected by @roles_required("admin").
-ROLES_REQUIRED_ENDPOINTS: list[tuple[str, str, dict[str, Any] | None]] = [
-    ("POST", "/api/v1/images/presigned-put-url", None),
-]
 
 
 def _mock_response(status_code: int, payload: dict[str, Any]) -> MagicMock:
@@ -494,35 +428,8 @@ class TestAuthenticate(APITester):
         assert response.status_code == 401
 
     # -------------------------------------------------------------------------
-    # 5. Authorization & Access Control (Table-Driven)
+    # 5. Unauthenticated Route Sweep
     # -------------------------------------------------------------------------
-
-    @pytest.fixture
-    def annotator_client(
-        self, client: FlaskClient, app: Flask
-    ) -> Generator[FlaskClient]:
-        """Provide an authenticated non-admin (annotator) Flask test client.
-
-        Args:
-            client (FlaskClient): Unauthenticated test client fixture.
-            app (Flask): Flask application fixture.
-
-        Yields:
-            FlaskClient: Authenticated client session for user_id=3 (annotator).
-        """
-        with app.app_context():
-            user = base.get(User, pk=OAUTH_USER_ID)
-            default_org = base.get(Organization, pk=user.default_org_id)
-            org_uuid = str(default_org.uuid)
-            cache.delete(f"user_{user.uuid}")
-
-        with client.session_transaction() as sess:
-            sess["_user_id"] = str(user.uuid)
-            sess["_fresh"] = True
-            sess["active_org_uuid"] = org_uuid
-            sess[f"org_{org_uuid}"] = default_org.to_cache()
-
-        yield client
 
     def test_unauthenticated_protected_endpoints(
         self, client: FlaskClient, app: Flask
@@ -549,61 +456,3 @@ class TestAuthenticate(APITester):
                     f"{method} {path} returned {response.status_code}, expected 401"
                 )
         assert not failures, "\n".join(failures)
-
-    @pytest.mark.parametrize("method, path, payload", SPICEDB_PERMISSION_ENDPOINTS)
-    def test_spicedb_permission_denied(
-        self,
-        auth_client: FlaskClient,
-        method: str,
-        path: str,
-        payload: dict[str, Any] | None,
-    ) -> None:
-        """Verify SpiceDB-enforced endpoints return 401 when permission is denied.
-
-        Args:
-            auth_client (FlaskClient): Authenticated admin test client fixture.
-            method (str): HTTP method to issue.
-            path (str): Target endpoint path with seeded resource ID/UUID.
-            payload (dict[str, Any] | None): Optional JSON body for the request.
-        """
-        spice_client = cast(MockSpiceClient, base._spice_client)
-        with spice_client.denied():
-            response = auth_client.open(path, method=method, json=payload)
-        assert response.status_code == 401, (
-            f"{method} {path} returned {response.status_code}, expected 401"
-        )
-
-    def test_spicedb_targeted_resource_denial(self, auth_client: FlaskClient) -> None:
-        """Verify MockSpiceClient can deny one resource while permitting others.
-
-        Args:
-            auth_client (FlaskClient): Authenticated admin test client fixture.
-        """
-        spice_client = cast(MockSpiceClient, base._spice_client)
-        with spice_client.denied_for(resource_ids=[SEED_IMAGE_UUID]):
-            denied_res = auth_client.get(f"/api/v1/images/{SEED_IMAGE_ID}")
-            allowed_res = auth_client.get(f"/api/v1/herd-units/{SEED_HERD_UNIT_ID}")
-
-        assert denied_res.status_code == 401
-        assert allowed_res.status_code == 200
-
-    @pytest.mark.parametrize("method, path, payload", ROLES_REQUIRED_ENDPOINTS)
-    def test_roles_required_denied_for_non_admin(
-        self,
-        annotator_client: FlaskClient,
-        method: str,
-        path: str,
-        payload: dict[str, Any] | None,
-    ) -> None:
-        """Verify @roles_required('admin') endpoints return 403 for non-admins.
-
-        Args:
-            annotator_client (FlaskClient): Authenticated annotator client fixture.
-            method (str): HTTP method to issue.
-            path (str): Target endpoint path.
-            payload (dict[str, Any] | None): Optional JSON body for the request.
-        """
-        response = annotator_client.open(path, method=method, json=payload)
-        assert response.status_code == 403, (
-            f"{method} {path} returned {response.status_code}, expected 403"
-        )

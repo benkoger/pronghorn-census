@@ -13,10 +13,14 @@ from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..base import (
+    AuthTarget,
+    BatchRequest,
     Box,
-    BulkRequestModel,
     DBbase,
     Keyring,
+    PrimaryKeyFromKeyring,
+    RequestBase,
+    ResourceRequest,
     create_spice_update,
 )
 from .activity import ActivityType
@@ -24,7 +28,7 @@ from .activity import ActivityType
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateAnnotationReq(BaseModel):
+class CreateAnnotationReq(ResourceRequest):
     """Request schema for creating a single annotation."""
 
     label_id: int
@@ -39,75 +43,102 @@ class CreateAnnotationReq(BaseModel):
     prediction_ids: Keyring | None = None
     reviewed_area_ids: Keyring | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return label, image, herd unit, and optional child authorization targets."""
+        from database.object_models.project_management.herd_units import HerdUnit
+        from database.object_models.project_management.labels import Label
+
+        from .images import Image, ReviewedArea
+        from .predictions import Prediction
+
+        targets: list[AuthTarget] = [
+            (Label, self.label_id),
+            (Image, self.image_ids),
+            (HerdUnit, self.herd_unit_id),
+        ]
+        if self.prediction_ids is not None:
+            targets.append((Prediction, self.prediction_ids))
+        if self.reviewed_area_ids is not None:
+            targets.append((ReviewedArea, self.reviewed_area_ids))
+        return targets
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class BulkCreateAnnotationReq(BaseModel):
+class BulkCreateAnnotationReq(BatchRequest[CreateAnnotationReq]):
     """Request schema for bulk creating annotations for a reviewed area."""
 
     reviewed_area_id: UUID
-    requests: list[CreateAnnotationReq]
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return reviewed area and nested annotation creation targets."""
+        from .images import ReviewedArea
+
+        return [(ReviewedArea, self.reviewed_area_id), *super().auth_targets()]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateAnnotationReq(BaseModel):
+class UpdateAnnotationReq(ResourceRequest):
     """Request schema for updating an existing annotation."""
 
     annotation_id: UUID | None = Field(default=None, exclude=True)
     image_id: Keyring | None = None
-    label_id: int | Keyring | None = None
+    label_id: PrimaryKeyFromKeyring = None
     type: ActivityType | None = None
     box_tx: int | None = None
     box_ty: int | None = None
     box_bx: int | None = None
     box_by: int | None = None
 
-    @field_validator("label_id", mode="before")
-    @classmethod
-    def resolve_label_id(cls, value: Any) -> int | None:
-        """Normalize label ID from integer, dict, or Keyring representation.
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return annotation, image, and label authorization targets."""
+        from database.object_models.project_management.labels import Label
 
-        Args:
-            value: Integer, dictionary with 'pkey', Keyring instance, or None.
+        from .images import Image
 
-        Returns:
-            Resolved integer label ID, or None if input was None.
-        """
-        if value is None:
-            return None
-        if isinstance(value, dict) and "pkey" in value:
-            return value["pkey"]
-        if hasattr(value, "pkey"):
-            return value.pkey
-        return int(value)
+        targets: list[AuthTarget] = []
+        if self.annotation_id is not None:
+            targets.append((Annotation, self.annotation_id))
+        if self.image_id is not None:
+            targets.append((Image, self.image_id))
+        if self.label_id is not None:
+            targets.append((Label, self.label_id))
+        return targets
 
 
-class BulkUpdateAnnotationsReq(BulkRequestModel):
+class BulkUpdateAnnotationsReq(BatchRequest[UpdateAnnotationReq]):
     """Request schema for bulk updating annotations for a reviewed area."""
 
     reviewed_area_id: UUID
-    requests: list[UpdateAnnotationReq]
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return reviewed area and nested annotation update targets."""
+        from .images import ReviewedArea
+
+        return [(ReviewedArea, self.reviewed_area_id), *super().auth_targets()]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class DeleteAnnotationReq(BaseModel):
+class DeleteAnnotationReq(RequestBase):
     """Request schema for deleting a single annotation."""
 
     annotation_id: UUID
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target annotation for deletion."""
+        return [(Annotation, self.annotation_id)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class BulkDeleteAnnotationsReq(BulkRequestModel):
+class BulkDeleteAnnotationsReq(BatchRequest[DeleteAnnotationReq]):
     """Request schema for bulk deleting annotations."""
-
-    requests: list[DeleteAnnotationReq]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -135,6 +166,7 @@ class Annotation(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "annotations")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("annotation_id")
+    __spice_type__: ClassVar[str | None] = "annotation"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

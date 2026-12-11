@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Any, ClassVar, NamedTuple, TypeVar
+from typing import Annotated, Any, ClassVar, NamedTuple, TypeVar
 from uuid import UUID
 
 import numpy as np
@@ -14,7 +14,7 @@ from authzed.api.v1 import (
 )
 from msgpack import packb
 from psycopg import Cursor, sql
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, BeforeValidator
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
@@ -70,36 +70,77 @@ class Keyring(NamedTuple):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
-# TODO: Rework these request containers to be less weird
+# Request inheritance hierarchy
 
 
-class BulkRequest(BaseModel):
+def _ensure_list(value: Any) -> Any:
+    """Normalize scalar or empty query values into a list."""
+    if isinstance(value, list):
+        return value
+    if value is None or value == "":
+        return []
+    return [value]
+
+
+def _coerce_pk_or_keyring(value: Any) -> Any:
+    """Normalize integer, dict/Keyring, or None into an integer primary key."""
+    if value is None:
+        return None
+    if isinstance(value, dict) and "pkey" in value:
+        return value["pkey"]
+    if hasattr(value, "pkey"):
+        return value.pkey
+    return int(value)
+
+
+PrimaryKeyList = Annotated[list[PrimaryKey], BeforeValidator(_ensure_list)]
+UUIDList = Annotated[list[UUID], BeforeValidator(_ensure_list)]
+PrimaryKeyFromKeyring = Annotated[int | None, BeforeValidator(_coerce_pk_or_keyring)]
+
+AuthValue = PrimaryKey | Keyring | list[Any]
+AuthTarget = tuple[type["DBbase"], AuthValue]
+
+
+class RequestBase(BaseModel):
+    """Base class for all API query and body request schemas."""
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return `(DBbase_cls, id_or_ids)` pairs requiring SpiceDB checks.
+
+        Raises:
+            NotImplementedError: When a subclass has not declared its targets.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} must implement auth_targets()."
+        )
+
+
+class IdQuery(RequestBase):
+    """Base class for query-parameter request schemas."""
+
+
+class BulkRequest(IdQuery):
     """Request container for filtering or retrieving records by IDs."""
 
-    object_ids: list[PrimaryKey]
-
-    @field_validator("object_ids", mode="before")
-    @classmethod
-    def ensure_list(cls, value):
-        """Ensure incoming identifier value is converted to a list.
-
-        Args:
-            value: Raw input value or list of primary key identifiers.
-
-        Returns:
-            Normalized list of primary keys.
-        """
-        if isinstance(value, list):
-            return value
-        if value is None or value == "":
-            return []
-        return [value]
+    object_ids: PrimaryKeyList
 
 
-class BulkRequestModel(BaseModel):
-    """Request wrapper for bulk model operations."""
+class ResourceRequest(RequestBase):
+    """Base class for single-resource create, update, and action bodies."""
 
-    requests: list[Any]
+
+class BatchRequest[ItemT](RequestBase):
+    """Typed request container for batch operations over nested items."""
+
+    requests: list[ItemT]
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Collect authorization targets declared by nested request items."""
+        targets: list[AuthTarget] = []
+        for item in self.requests:
+            if isinstance(item, RequestBase):
+                targets.extend(item.auth_targets())
+        return targets
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -110,6 +151,7 @@ class DBbase(ABC):
 
     __table__: ClassVar[sql.Identifier]
     __pk__: ClassVar[sql.Identifier]
+    __spice_type__: ClassVar[str | None] = None
 
     Response: ClassVar[type[BaseModel]]
 

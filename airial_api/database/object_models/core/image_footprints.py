@@ -15,12 +15,19 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from database.object_models.base import DBbase, Keyring, create_spice_update
+from database.object_models.base import (
+    AuthTarget,
+    DBbase,
+    Keyring,
+    ResourceRequest,
+    create_spice_update,
+)
+from database.object_models.core.images import Image
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateImageFootprintReq(BaseModel):
+class CreateImageFootprintReq(ResourceRequest):
     """Request schema for creating an image footprint."""
 
     image_ids: Keyring
@@ -53,11 +60,15 @@ class CreateImageFootprintReq(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent image authorization target."""
+        return [(Image, self.image_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateImageFootprintReq(BaseModel):
+class UpdateImageFootprintReq(ResourceRequest):
     """Request schema for updating an image footprint."""
 
     footprint: dict[str, Any] | None = None
@@ -129,6 +140,7 @@ class ImageFootprint(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "image_footprints")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("footprint_id")
+    __spice_type__: ClassVar[str | None] = "image_footprint"
 
     # -----------------------------------------------------------------------------------------------------------------------
 
