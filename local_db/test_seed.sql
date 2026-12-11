@@ -80,7 +80,7 @@ COPY projectmanagement.herd_units (herd_unit_id, name, created, modified, uuid, 
 COPY projectmanagement.surveys (survey_id, survey_date, name, additional_info, created, modified, uuid, status, survey_area) FROM stdin;
 0	2025-10-15 20:25:38.800639+00	NO_SURVEY	\N	2025-10-15 20:25:38.800639+00	2025-10-15 20:25:38.800639+00	4f39a8e3-38e9-4952-865a-028cbf3012cd	\N	\N
 1	2024-06-27 00:00:00+00	PR527-2024-06-27-00	\N	2025-10-09 18:04:40.925235+00	2025-10-09 18:04:40.925235+00	f4c0b5e0-af30-46fa-a276-6169932b6a34	uploaded	\N
-2	2024-06-28 00:00:00+00	PR527-2024-06-28-00	\N	2025-10-09 18:04:40.925235+00	2025-10-09 18:04:40.925235+00	a2222222-2222-4222-8222-222222222222	uploaded	\N
+2	2025-07-01 00:00:00+00	Empty Test Survey	\N	2025-10-09 18:04:40.925235+00	2025-10-09 18:04:40.925235+00	2fcde7e4-a0cd-494a-82d3-2fa4efba5c53	uploaded	\N
 \.
 
 COPY projectmanagement.herd_units_models (herd_unit_id, model_id) FROM stdin;
@@ -106,6 +106,7 @@ COPY projectmanagement.projects_schemas (project_id, schema_id) FROM stdin;
 COPY projectmanagement.projects_surveys (survey_id, project_id) FROM stdin;
 0	0
 1	1
+2	1
 \.
 
 COPY projectmanagement.projects_users (project_id, user_id, role_id) FROM stdin;
@@ -117,14 +118,15 @@ COPY projectmanagement.projects_users (project_id, user_id, role_id) FROM stdin;
 COPY projectmanagement.surveys_herd_units (survey_id, herd_unit_id) FROM stdin;
 0	0
 1	1
+2	1
 \.
 
 COPY projectmanagement.surveys_models (survey_id, model_id) FROM stdin;
 1	2
+2	2
 \.
 
 COPY projectmanagement.active_measurements (active_measurement_id, survey_id, label_id, random_seed, retraining_cadence, created, modified, uuid, target_percentage, final_count, final_ci_upper, final_ci_lower, terms) FROM stdin;
-1	2	3	42	10	2026-04-28 15:00:00+00	2026-04-28 15:00:00+00	11111111-1111-4111-8111-111111111111	0.5	\N	\N	\N	\N
 \.
 
 COPY core.images (image_id, survey_id, herd_unit_id, name, in_training, crops_generated, opened_by_user_id, created, modified, image_length_px, image_width_px, uuid, img_key) FROM stdin;

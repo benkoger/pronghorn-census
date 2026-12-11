@@ -3,7 +3,6 @@
 from typing import Any
 from uuid import uuid4
 
-import pytest
 from flask.testing import FlaskClient
 from testing_core import APITester
 
@@ -14,8 +13,7 @@ VERIFIER_URL = "/api/v1/verifier"
 AREA_URL = f"{VERIFIER_URL}/area-needing-reviewed"
 COUNT_URL = f"{VERIFIER_URL}/needing-reviewed"
 SURVEY_UUID = "f4c0b5e0-af30-46fa-a276-6169932b6a34"
-HERD_UNIT_KEYRING = {"pkey": 1, "uuid": "4317a307-9595-4116-be11-c7584561dd8d"}
-PROJECT_KEYRING = {"pkey": 1, "uuid": "58bb015b-cc74-45a2-b986-def9173cdf86"}
+EMPTY_SURVEY_UUID = "2fcde7e4-a0cd-494a-82d3-2fa4efba5c53"
 
 
 class TestCropVerifier(APITester):
@@ -24,28 +22,6 @@ class TestCropVerifier(APITester):
     Inherits from `APITester` to provide authenticated Flask test clients and
     automatic database transaction rollbacks for isolation.
     """
-
-    @pytest.fixture
-    def empty_survey_uuid(self, auth_client: FlaskClient) -> str:
-        """Create a disposable survey with no images or reviewed areas.
-
-        Args:
-            auth_client (FlaskClient): Authenticated test client fixture.
-
-        Returns:
-            str: Public UUID of the empty survey.
-        """
-        res = auth_client.post(
-            "/api/v1/surveys",
-            json={
-                "name": f"EmptyVerifierSurvey_{uuid4().hex[:8]}",
-                "survey_date": "2025-07-01T00:00:00Z",
-                "herd_unit_ids": HERD_UNIT_KEYRING,
-                "project_ids": PROJECT_KEYRING,
-            },
-        )
-        assert res.status_code == 201
-        return res.get_json()["uuid"]
 
     # -------------------------------------------------------------------------
     # 1. GET Area Needing Reviewed
@@ -100,16 +76,15 @@ class TestCropVerifier(APITester):
             ReviewedArea.Response.model_validate(item)
 
     def test_get_area_needing_reviewed_empty_returns_204(
-        self, auth_client: FlaskClient, empty_survey_uuid: str
+        self, auth_client: FlaskClient
     ) -> None:
         """Verify 204 No Content when no reviewed areas exist for a survey.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
-            empty_survey_uuid (str): Empty survey UUID fixture.
         """
         response = auth_client.get(
-            AREA_URL, query_string={"survey_id": empty_survey_uuid}
+            AREA_URL, query_string={"survey_id": EMPTY_SURVEY_UUID}
         )
         assert response.status_code == 204
         assert response.data == b""
@@ -217,16 +192,15 @@ class TestCropVerifier(APITester):
         assert all_total >= unreviewed_after
 
     def test_get_selection_count_empty_survey(
-        self, auth_client: FlaskClient, empty_survey_uuid: str
+        self, auth_client: FlaskClient
     ) -> None:
         """Verify zero count for a survey with no reviewed areas.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
-            empty_survey_uuid (str): Empty survey UUID fixture.
         """
         response = auth_client.get(
-            COUNT_URL, query_string={"survey_id": empty_survey_uuid}
+            COUNT_URL, query_string={"survey_id": EMPTY_SURVEY_UUID}
         )
         assert response.status_code == 200
         assert response.get_json() == {"count": 0}
