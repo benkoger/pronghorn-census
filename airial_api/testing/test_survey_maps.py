@@ -21,11 +21,8 @@ from PIL import Image as PILImage
 from psycopg.rows import tuple_row
 from test_active_measurements import (
     AM,
-    IMAGE_ID,
     IMAGE_SIZE,
-    IMAGE_UUID,
     LABEL,
-    SURVEY,
     MeasurementFixtures,
     _sql,
 )
@@ -112,19 +109,15 @@ class TestSurveyMaps(MeasurementFixtures):
     # -------------------------------------------------------------------------
 
     @pytest.fixture
-    def bare_image(self, auth_client):
-        """The sample image without a footprint."""
-        _sql(
-            "DELETE FROM core.image_footprints WHERE image_id = %(i)s;",
-            {"i": IMAGE_ID},
-        )
-        return IMAGE_UUID
+    def bare_image(self, auth_client, bare_survey):
+        """An isolated sample image without a footprint."""
+        return self._image["uuid"]
 
     @pytest.fixture
     def georeferenced(self, auth_client, bare_image):
         """A footprint over BBOX with ground control, and transect 0."""
         west, south, east, north = BBOX
-        image_ids = {"pkey": IMAGE_ID, "uuid": IMAGE_UUID}
+        image_ids = {"pkey": self._image["pkey"], "uuid": self._image["uuid"]}
         res = auth_client.post("/api/v1/image-footprints", json=_footprint(image_ids, BBOX, _gcps()))
         assert res.status_code == 201
         res = auth_client.post(
@@ -160,7 +153,7 @@ class TestSurveyMaps(MeasurementFixtures):
 
     def _review_one(self, auth_client) -> dict:
         """Serves the next unit, adds an animal at its center to its drafts, and marks it reviewed."""
-        unit = auth_client.get(f"{AM}/next-unit", query_string={"survey_id": SURVEY["uuid"]}).get_json()
+        unit = auth_client.get(f"{AM}/next-unit", query_string={"survey_id": self._survey["uuid"]}).get_json()
         corners = unit["dimensions"]
         x = (corners["top_left"]["x"] + corners["bottom_right"]["x"]) // 2
         y = (corners["top_left"]["y"] + corners["bottom_right"]["y"]) // 2
@@ -168,7 +161,7 @@ class TestSurveyMaps(MeasurementFixtures):
             "/api/v1/annotations",
             json={
                 "label_id": LABEL["pkey"],
-                "image_ids": {"pkey": IMAGE_ID, "uuid": IMAGE_UUID},
+                "image_ids": {"pkey": self._image["pkey"], "uuid": self._image["uuid"]},
                 "herd_unit_id": 1,
                 "box_tx": x - 10,
                 "box_ty": y - 10,
@@ -190,12 +183,12 @@ class TestSurveyMaps(MeasurementFixtures):
 
     def test_footprints(self, auth_client, georeferenced, tiles):
         """Verify the image's footprint feature carries its bounds and tiles."""
-        res = auth_client.get(f"{MAPS}/footprints", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{MAPS}/footprints", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         collection = res.get_json()
         assert collection["type"] == "FeatureCollection"
 
-        mine = [f for f in collection["features"] if f["properties"]["image_uuid"] == IMAGE_UUID]
+        mine = [f for f in collection["features"] if f["properties"]["image_uuid"] == self._image["uuid"]]
         assert len(mine) == 1
         feature = mine[0]
         assert feature["geometry"]["type"] == "Polygon"
@@ -216,22 +209,22 @@ class TestSurveyMaps(MeasurementFixtures):
 
     def test_detections_without_measurement(self, auth_client, bare_survey):
         """Verify a survey without a measurement shows no detection."""
-        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         assert res.get_json() == NO_DETECTIONS
 
     def test_detections_without_proposal(self, auth_client, measurement):
         """Verify a measurement without a proposal shows no detection."""
-        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         assert res.get_json() == NO_DETECTIONS
 
     def test_detections_before_review(self, auth_client, georeferenced, measurement, tiles, proposal):
         """Verify the boxes stand in for the proposal's expected total before any review."""
-        est = auth_client.get(f"{AM}/estimate", query_string={"survey_id": SURVEY["uuid"]}).get_json()
+        est = auth_client.get(f"{AM}/estimate", query_string={"survey_id": self._survey["uuid"]}).get_json()
         assert est["count"] is None
 
-        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         shown = res.get_json()
 
@@ -249,7 +242,7 @@ class TestSurveyMaps(MeasurementFixtures):
         """Verify annotated and estimated detections after a review add up to the count."""
         unit = self._review_one(auth_client)
 
-        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         shown = res.get_json()
 
@@ -260,7 +253,7 @@ class TestSurveyMaps(MeasurementFixtures):
         annotated = [d for d in shown["detections"] if d["kind"] == "annotated"]
         assert len(annotated) == unit["animals"]
         for d in annotated:
-            assert d["image_id"] == IMAGE_ID
+            assert d["image_id"] == self._image["pkey"]
             assert d["reviewed_area_id"] == unit["reviewed_area_id"]
             assert _inside(d["lon"], d["lat"])
             assert d["score"] is None and d["prediction_uuid"] is None
@@ -284,21 +277,21 @@ class TestSurveyMaps(MeasurementFixtures):
             assert len(d["corners"]) == 4
             assert d["reviewed_area_id"] != unit["reviewed_area_id"]
 
-        est = auth_client.get(f"{AM}/estimate", query_string={"survey_id": SURVEY["uuid"]}).get_json()
+        est = auth_client.get(f"{AM}/estimate", query_string={"survey_id": self._survey["uuid"]}).get_json()
         wanted = round(max(0.0, est["count"] - shown["annotated"]))
         assert shown["estimated"] + shown["unplaced"] == wanted
 
         # The map's footprint now counts the reviewed tile.
-        collection = auth_client.get(f"{MAPS}/footprints", query_string={"survey_id": SURVEY["uuid"]}).get_json()
-        mine = [f for f in collection["features"] if f["properties"]["image_uuid"] == IMAGE_UUID]
+        collection = auth_client.get(f"{MAPS}/footprints", query_string={"survey_id": self._survey["uuid"]}).get_json()
+        mine = [f for f in collection["features"] if f["properties"]["image_uuid"] == self._image["uuid"]]
         assert mine[0]["properties"]["tiles_reviewed"] == 1
 
     def test_detections_off_the_ground(self, auth_client, bare_image, measurement, tiles, proposal, source_image):
         """An annotation on an image with no footprint is counted, not drawn."""
         unit = self._review_one(auth_client)
-        shown = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]}).get_json()
+        shown = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": self._survey["uuid"]}).get_json()
         assert shown["annotated"] == unit["animals"]
-        assert not [d for d in shown["detections"] if d["image_id"] == IMAGE_ID]
+        assert not [d for d in shown["detections"] if d["image_id"] == self._image["pkey"]]
 
     # -------------------------------------------------------------------------
     # 3. Overlays
@@ -306,16 +299,16 @@ class TestSurveyMaps(MeasurementFixtures):
 
     def test_overlay_without_footprint(self, auth_client, bare_image):
         """Verify an image without a footprint has no overlay."""
-        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": IMAGE_UUID})
+        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": bare_image})
         assert res.status_code == 404
 
     def test_overlay_without_ground_control(self, auth_client, georeferenced):
         """Verify a footprint without ground control has no overlay."""
         _sql(
             "UPDATE core.image_footprints SET gcps = '[]'::jsonb WHERE image_id = %(i)s;",
-            {"i": IMAGE_ID},
+            {"i": self._image["pkey"]},
         )
-        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": IMAGE_UUID})
+        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": self._image["uuid"]})
         assert res.status_code == 404
 
     def test_overlay_drawn_once(self, auth_client, georeferenced, source_image, monkeypatch):
@@ -324,12 +317,12 @@ class TestSurveyMaps(MeasurementFixtures):
         render = overlays.render
         monkeypatch.setattr(overlays, "render", lambda *args: drawn.append(1) or render(*args))
 
-        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": IMAGE_UUID})
+        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": self._image["uuid"]})
         assert res.status_code == 200
         overlay = res.get_json()
         west, south, east, north = BBOX
         assert overlay["bounds"] == [[south, west], [north, east]]
-        key = f"images/{IMAGE_UUID}/overlay/{overlays.OVERLAY_FILE}"
+        key = f"images/{self._image['uuid']}/overlay/{overlays.OVERLAY_FILE}"
         assert key in overlay["url"]
 
         # Stored in the bucket, with transparency where the image is not.
@@ -342,21 +335,21 @@ class TestSurveyMaps(MeasurementFixtures):
             cursor.row_factory = tuple_row
             cursor.execute(
                 "SELECT overlay_uri FROM core.image_footprints WHERE image_id = %(i)s;",
-                {"i": IMAGE_ID},
+                {"i": self._image["pkey"]},
             )
             return cursor.fetchone()[0]
 
         assert base.execute(stored_key) == ""
 
         # The second request finds it stored and does not draw again.
-        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": IMAGE_UUID})
+        res = auth_client.get(f"{MAPS}/overlay", query_string={"image_id": self._image["uuid"]})
         assert res.status_code == 200
         assert drawn == [1]
 
     def test_image_crops(self, app, auth_client, georeferenced, measurement, tiles, proposal, source_image):
         """Verify every annotated box lies in a crop of the prediction crops' size."""
         crops_of = f"{MAPS}/image-crops"
-        query = {"image_id": IMAGE_UUID}
+        query = {"image_id": self._image["uuid"]}
 
         # No annotated animal before a review.
         res = auth_client.get(crops_of, query_string=query)
@@ -364,7 +357,7 @@ class TestSurveyMaps(MeasurementFixtures):
         assert res.get_json() == {"crops": []}
 
         unit = self._review_one(auth_client)
-        shown = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": SURVEY["uuid"]}).get_json()
+        shown = auth_client.get(f"{MAPS}/detections", query_string={"survey_id": self._survey["uuid"]}).get_json()
         boxes = [d["box"] for d in shown["detections"] if d["kind"] == "annotated"]
         # The tile's crop is cached by its uuid; drop any copy of another run's.
         with app.app_context():
@@ -390,7 +383,7 @@ class TestSurveyMaps(MeasurementFixtures):
 
     def test_image_crops_without_measurement(self, auth_client, bare_survey):
         """Verify an image of a survey without a measurement has no crops."""
-        res = auth_client.get(f"{MAPS}/image-crops", query_string={"image_id": IMAGE_UUID})
+        res = auth_client.get(f"{MAPS}/image-crops", query_string={"image_id": self._image["uuid"]})
         assert res.status_code == 200
         assert res.get_json() == {"crops": []}
 
@@ -421,7 +414,7 @@ class TestSurveyMaps(MeasurementFixtures):
 
     def test_terms_and_abundance(self, app, auth_client, georeferenced, measurement, tiles, proposal, source_image, areas_once):
         """Verify posted terms are stored and the estimate carries the abundance."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
 
         # Before the terms: a count without an abundance, and the optional
         # step not done.
@@ -508,16 +501,8 @@ class TestSurveyMaps(MeasurementFixtures):
         """An animal inside another image's footprint has weight 1/2."""
         west, south, east, north = BBOX
         middle = (west + east) / 2
-        with app.app_context():
-            other = base.execute(
-                lambda cursor, db: cursor.execute(
-                    "SELECT image_id, uuid FROM core.images "
-                    "WHERE survey_id = %(s)s AND image_id <> %(i)s "
-                    "ORDER BY image_id LIMIT 1;",
-                    {"s": SURVEY["pkey"], "i": IMAGE_ID},
-                ).fetchone()
-            )
-        other_ids = {"pkey": other[0], "uuid": str(other[1])}
+        other = (self._other_image["pkey"], self._other_image["uuid"])
+        other_ids = {"pkey": other[0], "uuid": other[1]}
         res = auth_client.post(
             "/api/v1/image-footprints",
             json=_footprint(other_ids, [west, south, middle, north], []),
@@ -530,22 +515,23 @@ class TestSurveyMaps(MeasurementFixtures):
             ((middle + east) / 2, lat),  # in the sample image's only
             ((west + middle) / 2, lat),  # placed from the other image
         ]
+        img_id = self._image["pkey"]
         with app.app_context():
-            frames = base.execute(abundance.get_frames, SURVEY["pkey"])
+            frames = base.execute(abundance.get_frames, self._survey["pkey"])
             per_image, factor = base.execute(
                 lambda cursor, db: abundance._weighted(
                     cursor,
-                    SURVEY["pkey"],
+                    self._survey["pkey"],
                     frames,
-                    [IMAGE_ID, IMAGE_ID, other[0]],
+                    [img_id, img_id, other[0]],
                     positions,
                 )
             )
-        assert per_image == {IMAGE_ID: 1.5, other[0]: 0.5}
+        assert per_image == {img_id: 1.5, other[0]: 0.5}
         assert factor == pytest.approx(2.0 / 3.0)
 
         with app.app_context():
-            nothing = base.execute(lambda cursor, db: surveymap.covering(cursor, SURVEY["pkey"], [], []))
+            nothing = base.execute(lambda cursor, db: surveymap.covering(cursor, self._survey["pkey"], [], []))
         assert len(nothing) == 0
 
     def test_transect_areas_without_footprints(self, app):
