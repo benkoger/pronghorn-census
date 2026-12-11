@@ -75,15 +75,78 @@ class MeasurementFixtures(APITester):
 
     _SAMPLE_IMAGE_CACHE: ClassVar[dict[str, Any] | None] = None
 
+    def _clone_sample_image(
+        self, survey_id: int, with_predictions: bool = True
+    ) -> dict[str, Any]:
+        """Clone IMAGE_ID onto `survey_id` inside the open rollback transaction."""
+        new_uuid = str(uuid4())
+        img_key = f"images/test/{new_uuid}/sample.JPG"
+
+        def _run(cursor, db):
+            cursor.row_factory = tuple_row
+            cursor.execute(
+                "INSERT INTO core.images "
+                "(survey_id, herd_unit_id, name, in_training, crops_generated, "
+                "opened_by_user_id, image_length_px, image_width_px, uuid, img_key) "
+                "SELECT %(survey_id)s, herd_unit_id, %(name)s, in_training, 0, 0, "
+                "image_length_px, image_width_px, %(uuid)s, %(key)s "
+                "FROM core.images WHERE image_id = %(src)s "
+                "RETURNING image_id;",
+                {
+                    "survey_id": survey_id,
+                    "name": f"{new_uuid}.JPG",
+                    "uuid": new_uuid,
+                    "key": img_key,
+                    "src": IMAGE_ID,
+                },
+            )
+            new_id = cursor.fetchone()[0]
+            if with_predictions:
+                cursor.execute(
+                    "INSERT INTO core.predictions "
+                    "(image_id, model_id, reviewed_by_user_id, label, score, "
+                    "box_tx, box_ty, box_bx, box_by, uuid) "
+                    "SELECT %(new_id)s, model_id, 0, label, score, "
+                    "box_tx, box_ty, box_bx, box_by, gen_random_uuid() "
+                    "FROM core.predictions WHERE image_id = %(src)s;",
+                    {"new_id": new_id, "src": IMAGE_ID},
+                )
+            return {"pkey": new_id, "uuid": new_uuid, "img_key": img_key}
+
+        return base.execute(_run)
+
     @pytest.fixture
     def bare_survey(self, auth_client):
-        """The survey as the sample database ships it: no measurement."""
-        _sql(
-            "DELETE FROM projectmanagement.active_measurements "
-            "WHERE survey_id = %(s)s;",
-            {"s": SURVEY["pkey"]},
+        """An isolated survey with cloned sample images and no measurement."""
+        res = auth_client.post(
+            "/api/v1/surveys",
+            json={
+                "name": f"AMTestSurvey_{uuid4().hex[:8]}",
+                "survey_date": "2025-07-01T00:00:00Z",
+                "herd_unit_ids": {
+                    "pkey": 1,
+                    "uuid": "4317a307-9595-4116-be11-c7584561dd8d",
+                },
+                "project_ids": {
+                    "pkey": 1,
+                    "uuid": "58bb015b-cc74-45a2-b986-def9173cdf86",
+                },
+            },
         )
-        yield SURVEY
+        assert res.status_code == 201
+        created = res.get_json()
+        survey = {"pkey": created["survey_id"], "uuid": created["uuid"]}
+        _sql(
+            "INSERT INTO projectmanagement.surveys_models (survey_id, model_id) "
+            "VALUES (%(s)s, %(m)s) ON CONFLICT DO NOTHING;",
+            {"s": survey["pkey"], "m": MODEL["pkey"]},
+        )
+        self._survey = survey
+        self._image = self._clone_sample_image(survey["pkey"], with_predictions=True)
+        self._other_image = self._clone_sample_image(
+            survey["pkey"], with_predictions=False
+        )
+        yield survey
 
     @pytest.fixture
     def measurement(self, auth_client, bare_survey):
@@ -91,7 +154,7 @@ class MeasurementFixtures(APITester):
         res = auth_client.post(
             AM,
             json={
-                "survey_ids": SURVEY,
+                "survey_ids": bare_survey,
                 "label_ids": LABEL,
                 "random_seed": 7,
                 "retraining_cadence": 0,
@@ -108,10 +171,14 @@ class MeasurementFixtures(APITester):
     def tiles(self, auth_client, measurement):
         """The eight tiles of the sample image, cut if the database lacks them."""
         res = auth_client.post(
-            f"{AM}/tiles", json={"survey_id": SURVEY["uuid"], "image_ids": [IMAGE_ID]}
+            f"{AM}/tiles",
+            json={
+                "survey_id": self._survey["uuid"],
+                "image_ids": [self._image["pkey"]],
+            },
         )
         assert res.status_code == 201
-        mine = [t for t in res.get_json() if t["image_id"] == IMAGE_ID]
+        mine = [t for t in res.get_json() if t["image_id"] == self._image["pkey"]]
         assert len(mine) == am.TILE_ROWS * am.TILE_COLS
         return mine
 
@@ -135,15 +202,21 @@ class MeasurementFixtures(APITester):
     @pytest.fixture
     def source_image(self, auth_client):
         """The sample image's bytes in the mocked bucket, at its declared size."""
+        img = getattr(self, "_image", None)
+        if img is not None:
+            self.s3.put_object(
+                Bucket=self.bucket_name, Key=img["img_key"], Body=_sample_source_jpeg()
+            )
+            return img
         if MeasurementFixtures._SAMPLE_IMAGE_CACHE is None:
             MeasurementFixtures._SAMPLE_IMAGE_CACHE = auth_client.get(
                 f"/api/v1/images/{IMAGE_UUID}"
             ).get_json()
-        img = dict(MeasurementFixtures._SAMPLE_IMAGE_CACHE)
+        cached = dict(MeasurementFixtures._SAMPLE_IMAGE_CACHE)
         self.s3.put_object(
-            Bucket=self.bucket_name, Key=img["img_key"], Body=_sample_source_jpeg()
+            Bucket=self.bucket_name, Key=cached["img_key"], Body=_sample_source_jpeg()
         )
-        return img
+        return cached
 
 
 class TestActiveMeasurements(MeasurementFixtures):
@@ -155,7 +228,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_status_without_measurement(self, auth_client, bare_survey):
         """Verify that survey status reflects absence of active measurement."""
-        res = auth_client.get(f"{AM}/status", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/status", query_string={"survey_id": bare_survey["uuid"]})
         assert res.status_code == 200
         status = res.get_json()
         assert status["measurement"] is None
@@ -168,7 +241,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_estimate_not_prepared(self, auth_client, bare_survey):
         """Verify estimate response when survey is not prepared."""
-        res = auth_client.get(f"{AM}/estimate", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/estimate", query_string={"survey_id": bare_survey["uuid"]})
         assert res.status_code == 200
         est = res.get_json()
         assert est["status"] == "not prepared"
@@ -189,13 +262,13 @@ class TestActiveMeasurements(MeasurementFixtures):
     def test_create_measurement_schema(self, measurement):
         """Validate response schema for a created active measurement."""
         ActiveMeasurement.Response.model_validate(measurement)
-        assert measurement["survey_id"] == SURVEY["pkey"]
+        assert measurement["survey_id"] == self._survey["pkey"]
         assert measurement["label_id"] == LABEL["pkey"]
         assert measurement["final_count"] is None
 
     def test_create_measurement_invalid(self, auth_client, bare_survey):
         """Verify 400 response when creating measurement with invalid payload."""
-        res = auth_client.post(AM, json={"survey_ids": SURVEY})
+        res = auth_client.post(AM, json={"survey_ids": bare_survey})
         assert res.status_code == 400
 
     def test_get_measurement(self, auth_client, measurement):
@@ -228,7 +301,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_status_with_measurement(self, auth_client, measurement):
         """Verify survey status reporting when an active measurement exists."""
-        res = auth_client.get(f"{AM}/status", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/status", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         status = res.get_json()
         assert status["measurement"]["uuid"] == measurement["uuid"]
@@ -236,7 +309,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_estimate_waiting_for_proposal(self, auth_client, measurement):
         """Verify estimate status while waiting for initial proposal generation."""
-        res = auth_client.get(f"{AM}/estimate", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/estimate", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
         est = res.get_json()
         assert est["status"] == "waiting for proposal"
@@ -245,7 +318,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_next_unit_before_proposal(self, auth_client, measurement):
         """Verify 409 conflict when requesting next unit before proposal exists."""
-        res = auth_client.get(f"{AM}/next-unit", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/next-unit", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 409
 
     def test_proposals_listed_empty_before_generation_zero(self, auth_client, measurement):
@@ -261,17 +334,17 @@ class TestActiveMeasurements(MeasurementFixtures):
     def test_tiles_cut_once(self, auth_client, measurement, tiles):
         """A second cut of the same image adds nothing; the listing carries bounds."""
         res = auth_client.post(
-            f"{AM}/tiles", json={"survey_id": SURVEY["uuid"], "image_ids": [IMAGE_ID]}
+            f"{AM}/tiles", json={"survey_id": self._survey["uuid"], "image_ids": [self._image["pkey"]]}
         )
         assert res.status_code == 201
-        again = [t for t in res.get_json() if t["image_id"] == IMAGE_ID]
+        again = [t for t in res.get_json() if t["image_id"] == self._image["pkey"]]
         assert {t["reviewed_area_id"] for t in again} == {
             t["reviewed_area_id"] for t in tiles
         }
 
-        res = auth_client.get(f"{AM}/tiles", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/tiles", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 200
-        listed = [t for t in res.get_json() if t["image_id"] == IMAGE_ID]
+        listed = [t for t in res.get_json() if t["image_id"] == self._image["pkey"]]
         assert len(listed) == len(tiles)
         for key in ("area_tx", "area_ty", "area_bx", "area_by", "name", "uuid"):
             assert key in listed[0]
@@ -306,7 +379,7 @@ class TestActiveMeasurements(MeasurementFixtures):
                 t["reviewed_area_id"] for t in tiles
             )
 
-        res = auth_client.get(f"{AM}/status", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/status", query_string={"survey_id": self._survey["uuid"]})
         assert res.get_json()["proposal_generations"] == 1
 
     def test_proposal_duplicate_and_out_of_order(self, auth_client, measurement, tiles, proposal):
@@ -377,13 +450,13 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_next_unit_without_source_image(self, auth_client, measurement, tiles, proposal):
         """A tile whose source image is not in the bucket is withheld, not skipped."""
-        res = auth_client.get(f"{AM}/next-unit", query_string={"survey_id": SURVEY["uuid"]})
+        res = auth_client.get(f"{AM}/next-unit", query_string={"survey_id": self._survey["uuid"]})
         assert res.status_code == 409
         assert "not in the bucket" in res.get_json()["message"]
 
     def test_serving_loop(self, auth_client, measurement, tiles, proposal, source_image):
         """Verify unit serving loop, draft annotations, and estimate progression."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
         tile_ids = {t["reviewed_area_id"] for t in tiles}
 
         first = auth_client.get(f"{AM}/next-unit", query_string=survey)
@@ -429,7 +502,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_upcoming_unit(self, auth_client, measurement, tiles, proposal, source_image):
         """The upcoming unit's crop is cut ahead, without the unit being served."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
         am_units = f"{AM}/{measurement['uuid']}/am-units"
         unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
 
@@ -457,7 +530,7 @@ class TestActiveMeasurements(MeasurementFixtures):
     def test_upcoming_unit_before_proposal(self, auth_client, measurement):
         """No unit is known before a proposal is posted."""
         res = auth_client.get(
-            f"{AM}/upcoming-unit", query_string={"survey_id": SURVEY["uuid"]}
+            f"{AM}/upcoming-unit", query_string={"survey_id": self._survey["uuid"]}
         )
         assert res.status_code == 204
 
@@ -465,7 +538,7 @@ class TestActiveMeasurements(MeasurementFixtures):
         self, app, auth_client, measurement, tiles, proposal, source_image
     ):
         """With the survey terms stored, the density is over their surveyed area."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
         unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
         res = auth_client.patch(f"/api/v1/reviewed-area/{unit['uuid']}/set-reviewed")
         assert res.status_code == 200
@@ -503,7 +576,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def test_review_to_exhaustion(self, auth_client, measurement, tiles, proposal, source_image):
         """Every unit served and reviewed: the measurement finishes with a count."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
         served = []
         while True:
             res = auth_client.get(f"{AM}/next-unit", query_string=survey)
@@ -535,7 +608,7 @@ class TestActiveMeasurements(MeasurementFixtures):
 
     def _review(self, auth_client, n):
         """Serves and reviews n units; returns them as served."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
         reviewed = []
         for _ in range(n):
             unit = auth_client.get(f"{AM}/next-unit", query_string=survey).get_json()
@@ -553,7 +626,7 @@ class TestActiveMeasurements(MeasurementFixtures):
             "/api/v1/annotations",
             json={
                 "label_id": LABEL["pkey"],
-                "image_ids": {"pkey": IMAGE_ID, "uuid": IMAGE_UUID},
+                "image_ids": {"pkey": self._image["pkey"], "uuid": self._image["uuid"]},
                 "herd_unit_id": 1,
                 "box_tx": x - 10,
                 "box_ty": y - 10,
@@ -570,7 +643,7 @@ class TestActiveMeasurements(MeasurementFixtures):
         self, app, auth_client, measurement, tiles, proposal, source_image
     ):
         """The reviewer finishes; resuming continues in the same order with the same estimate."""
-        survey = {"survey_id": SURVEY["uuid"]}
+        survey = {"survey_id": self._survey["uuid"]}
         uuid = measurement["uuid"]
         am_units = f"{AM}/{uuid}/am-units"
         reviewed = self._review(auth_client, 3)
@@ -816,7 +889,9 @@ class TestActiveMeasurements(MeasurementFixtures):
     def test_count_unit_boxes(self, app, auth_client, measurement, tiles):
         """Verify the detector's boxes are counted across the sample image's tiles."""
         threshold = 0.5
-        preds = auth_client.get(f"/api/v1/images/{IMAGE_UUID}/predictions").get_json()
+        preds = auth_client.get(
+            f"/api/v1/images/{self._image['uuid']}/predictions"
+        ).get_json()
         above = [p for p in preds if p["score"] >= threshold]
         with app.app_context():
             row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
