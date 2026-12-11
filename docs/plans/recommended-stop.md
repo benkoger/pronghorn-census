@@ -43,7 +43,9 @@ review log, and where the review stopped is the number of reviewed units when
   from then on. It is recomputed on every request from the current counts, so an edit to
   an earlier tile can move it or remove it.
 - **Finish.** `finish_measurement`: replay the estimator, `_close_units`, then the existing
-  `finish`; the route then drops the cache keys. A unit served but not yet reviewed is left
+  `finish`. The route then puts a 24 hour expiry (`FINISHED_TTL`) on the cache keys, so a
+  finished measurement leaves Valkey by itself; the estimate and a resume rebuild them from
+  the rows after that, which takes seconds. Resuming lifts the expiry. A unit served but not yet reviewed is left
   pending; the estimate already ignores it.
 - **Resume.** `resume_measurement`: clear `final_count`, `final_ci_lower` and
   `final_ci_upper` with an explicit `UPDATE ... SET ... = NULL` (`db._update` drops `None`
@@ -79,8 +81,8 @@ review log, and where the review stopped is the number of reviewed units when
 Verified 2026-12-02 on the local stack (long-lived dev database, not a fresh restore).
 
 **Backend.**
-- [x] Finish writes the count equal to the live estimate, closes the reviewed units, drops
-      the cache keys; `next-unit` and `upcoming-unit` answer 204.
+- [x] Finish writes the count equal to the live estimate, closes the reviewed units, puts
+      the expiry on the cache keys; `next-unit` and `upcoming-unit` answer 204.
 - [x] Resume clears the final figures; the pending unit is served first, then the serving
       order continues; the estimate is unchanged by finish then resume.
 - [x] The 409s: finish without a reviewed tile, finish twice, resume when not finished,

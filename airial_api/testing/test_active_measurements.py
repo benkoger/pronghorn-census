@@ -52,6 +52,12 @@ CACHE_KEYS = (
 )
 
 
+def _ttl(key: str) -> int:
+    """Seconds until the cache key expires: -1 without an expiry, -2 when missing."""
+    backend = cache.cache
+    return backend._read_client.ttl(f"{backend.key_prefix}{key}")
+
+
 def _sql(statement: str, params: dict | None = None) -> None:
     def run(cursor, db):
         cursor.execute(statement, params or {})
@@ -518,8 +524,8 @@ class TestActiveMeasurements(MeasurementFixtures):
 
         assert len(served) == len(set(served))
         assert len(served) == len(tiles) - am.LAST_UNITS
-        # finishing drops the serving state; a later estimate rebuilds it from the rows
-        assert cache.get(f"am_state_{measurement['uuid']}") is None
+        # a finished measurement's keys stay for the estimate, and expire
+        assert 0 < _ttl(f"am_state_{measurement['uuid']}") <= proposal_store.FINISHED_TTL
 
         row = auth_client.get(f"{AM}/{measurement['uuid']}").get_json()
         assert row["final_count"] is not None
@@ -582,6 +588,8 @@ class TestActiveMeasurements(MeasurementFixtures):
 
         before = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
         assert before["status"] == "measuring"
+        # under review the keys do not expire
+        assert _ttl(f"am_state_{uuid}") == -1
         assert before["stop_recommended_at"] is None
         assert before["can_resume"] is False
         assert before["count"] > 0
@@ -592,7 +600,7 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert res.status_code == 200
         row = res.get_json()
         assert row["final_count"] == pytest.approx(before["count"])
-        assert cache.get(f"am_state_{uuid}") is None
+        assert 0 < _ttl(f"am_state_{uuid}") <= proposal_store.FINISHED_TTL
         assert auth_client.get(f"{AM}/next-unit", query_string=survey).status_code == 204
         assert auth_client.get(f"{AM}/upcoming-unit", query_string=survey).status_code == 204
 
@@ -629,6 +637,8 @@ class TestActiveMeasurements(MeasurementFixtures):
         assert res.status_code == 200
         assert res.get_json()["final_count"] is None
         assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 409
+        # resuming lifts the expiry
+        assert _ttl(f"am_state_{uuid}") == -1
 
         # resuming keeps what finishing wrote
         after = {u["reviewed_area_id"]: u for u in auth_client.get(am_units).get_json()}
@@ -650,6 +660,34 @@ class TestActiveMeasurements(MeasurementFixtures):
         uuid = measurement["uuid"]
         assert auth_client.post(f"{AM}/{uuid}/finish").status_code == 409
         assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 409
+
+    def test_finished_keys_expire(self, auth_client, measurement, tiles, proposal, source_image):
+        """A finished measurement's cache keys expire, also when rebuilt; resuming lifts the expiry."""
+        uuid = measurement["uuid"]
+        survey = {"survey_id": SURVEY["uuid"]}
+        keys = [key.format(uuid=uuid) for key in CACHE_KEYS]
+
+        self._review(auth_client, 2)
+        assert auth_client.get(f"{AM}/estimate", query_string=survey).status_code == 200
+        cached = [key for key in keys if cache.get(key) is not None]
+        assert f"am_state_{uuid}" in cached and f"am_threshold_{uuid}" in cached
+        assert all(_ttl(key) == -1 for key in cached)
+
+        assert auth_client.post(f"{AM}/{uuid}/finish").status_code == 200
+        for key in cached:
+            assert 0 < _ttl(key) <= proposal_store.FINISHED_TTL
+        # nothing is written for the keys that were not there
+        assert all(_ttl(key) == -2 for key in keys if key not in cached)
+
+        # a key gone while finished is rebuilt by the estimate, with the expiry
+        cache.delete(f"am_state_{uuid}")
+        est = auth_client.get(f"{AM}/estimate", query_string=survey).get_json()
+        assert est["status"] == "finished"
+        assert 0 < _ttl(f"am_state_{uuid}") <= proposal_store.FINISHED_TTL
+
+        assert auth_client.post(f"{AM}/{uuid}/resume").status_code == 200
+        assert all(_ttl(key) == -1 for key in keys if cache.get(key) is not None)
+        assert _ttl(f"am_state_{uuid}") == -1
 
     def test_stop_recommended_at(self, app, measurement):
         """The step the stop rule is first met at, read from the review log."""
@@ -693,9 +731,11 @@ class TestActiveMeasurements(MeasurementFixtures):
             def log(self):
                 return self.rows
 
+        def within(step):
+            return 0.05
+
         with app.app_context():
             row = base.get(ActiveMeasurement, measurement["active_measurement_id"])
-            within = lambda s: 0.05
             # within since the check at 100: met PERSISTENCE after it
             assert am.stop_expected_at(row, Log(within, 120)) == 100 + am.PERSISTENCE
             # within only since after the check at 100: the run opens at the next check

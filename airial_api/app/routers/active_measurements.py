@@ -94,7 +94,9 @@ def get_next_unit(query: ActiveMeasurementQuery):
     )
 
     if reviewed_area_ids is None:
-        proposal_store.release(measurement)
+        # The tiles ran out on this request: the measurement has just finished
+        if measurement.final_count is None:
+            proposal_store.retire(measurement)
         return "", 204
 
     reviewed_area = base.get(ReviewedArea, reviewed_area_ids.pkey)
@@ -837,7 +839,7 @@ def finish(active_measurement_id: int | UUID):
         state,
         lambda: proposal_store.vectors(measurement, cast(MeasurementState, state)),
     )
-    proposal_store.release(measurement)
+    proposal_store.retire(finished)
     return finished.serialize(), 200
 
 
@@ -896,6 +898,7 @@ def resume(active_measurement_id: int | UUID):
         measurement,
         proposal_store.load(measurement),
     )
+    proposal_store.keep(resumed)
     return resumed.serialize(), 200
 
 
