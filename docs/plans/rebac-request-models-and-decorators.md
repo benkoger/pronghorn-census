@@ -42,7 +42,7 @@ This change introduces a minimal Pydantic request inheritance hierarchy (`Reques
 
 | Scenario | Expected behaviour |
 | :--- | :--- |
-| Unauthenticated request to any protected route | `@login_required` (and `ensure_authenticated()` guard) returns `401` before DB lookups. |
+| Unauthenticated request to any protected route | `@login_required` returns `401` before DB lookups. |
 | Single resource `<int:id>` or `<uuid:id>` does not exist | `404` before SpiceDB check. |
 | `GET /api/v1/predictions?object_ids=<unknown_uuid>` | `bulk_permission_required(Prediction, allow_missing=True)` lets the handler return `200 []`, while checking SpiceDB on any found predictions. |
 | `Keyring` with mismatched `pkey` and `uuid` | `400` rejected before SpiceDB check. |
