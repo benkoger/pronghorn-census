@@ -109,10 +109,15 @@ class CreateProposalReq(ResourceRequest):
     alpha: float | None = None
 
     def auth_targets(self) -> list[AuthTarget]:
-        """Return optional regression model authorization target."""
-        if self.model_id is None:
-            return []
-        return [(Model, self.model_id)]
+        """Return reviewed area and optional regression model authorization targets."""
+        from database.object_models.core.images import ReviewedArea
+
+        targets: list[AuthTarget] = []
+        if self.reviewed_area_ids:
+            targets.append((ReviewedArea, self.reviewed_area_ids))
+        if self.model_id is not None:
+            targets.append((Model, self.model_id))
+        return targets
 
 
 # ---------------------------------------------------------------------------------------------------------------------------

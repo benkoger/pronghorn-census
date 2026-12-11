@@ -46,7 +46,7 @@ This change introduces a minimal Pydantic request inheritance hierarchy (`Reques
 | Single resource `<int:id>` or `<uuid:id>` does not exist | `404` before SpiceDB check. |
 | `GET /api/v1/predictions?object_ids=<unknown_uuid>` | `bulk_permission_required(Prediction, allow_missing=True)` lets the handler return `200 []`, while checking SpiceDB on any found predictions. |
 | `Keyring` with mismatched `pkey` and `uuid` | `400` rejected before SpiceDB check. |
-| `POST /api/v1/active-measurements/<id>/proposals` | `path_permission_required` checks `active_measurement_id`; `CreateProposalReq.auth_targets()` checks optional `model_id` (`reviewed_area_ids` are validated by the handler rather than checked per-tile in SpiceDB). |
+| `POST /api/v1/active-measurements/<id>/proposals` | `path_permission_required` checks `active_measurement_id`; `CreateProposalReq.auth_targets()` checks `reviewed_area_ids` and optional `model_id` in SpiceDB, and `create_generation` verifies `reviewed_area_ids` belong to the measurement's survey. |
 | Production SpiceDB deployment | Requires running `zed schema write airial_api/database/spicedb_schema/schema.zed` against production SpiceDB. |
 
 ## 5. Acceptance Criteria
