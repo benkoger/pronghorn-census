@@ -1,6 +1,8 @@
 .deploy-template:
   stage: deploy
   image: quay.io/ansible/creator-ee:latest
+  tags:
+    - deployment
   before_script:
     - eval $(ssh-agent -s)
     echo "TESTING_SSH_KEY" | base64-d | ssh-add -
