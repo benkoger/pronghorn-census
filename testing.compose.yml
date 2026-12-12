@@ -75,7 +75,7 @@ services:
 
   web-app:
     container_name: prong_webapp
-    image: ghcr.io/benkoger/pronghorn-webapp:latest
+    image: ghcr.io/benkoger/airial-webapp:latest
     environment:
       VITE_API_URL: ${VITE_API_URL}
     ports:
