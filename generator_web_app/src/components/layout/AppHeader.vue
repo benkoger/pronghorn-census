@@ -44,7 +44,7 @@ const set_org = async (org: Organization) => {
     style="height: 6vh"
   >
     <div>
-      <h2 class="m-0">AIrial Survey Tools now with automatic deployment!</h2>
+      <h2 class="m-0">AIrial Survey Tools</h2>
       <p v-if="isDev" class="text-warning m-0 small">Development Mode</p>
     </div>
     <BButtonGroup style="border-radius: 8px">

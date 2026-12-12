@@ -22,8 +22,8 @@ deploy:test:
     TARGET_ENV: test
     COMPOSE_FILE: testing.compose.yml
     SSH_KEY_VAR: TESTING_SSH_KEY
-  # rules:
-  #   - if: $CI_COMMIT_BRANCH == "indev" && $CI_PIPELINE_SOURCE == "push"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "indev" && $CI_PIPELINE_SOURCE == "push"
 
 # deploy:prod:
 #   extends: .deploy-template
