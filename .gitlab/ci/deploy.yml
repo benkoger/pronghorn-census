@@ -5,7 +5,7 @@
     - deployment
   before_script:
     - eval $(ssh-agent -s)
-    - echo "${!SSH_KEY_VAR}" | tr -d '[:space:]' | base64 -d | ssh-add -
+    - printf '%s' "${!SSH_KEY_VAR}" | tr -cd 'A-Za-z0-9+/=' | base64 -d | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
     - ssh-keyscan -H "$TARGET_HOST" >> ~/.ssh/known_hosts
