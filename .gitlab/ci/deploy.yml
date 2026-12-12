@@ -13,7 +13,7 @@
     - export GIT_SSL_CAINFO="$CI_SERVER_TLS_CA_FILE"
     - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/airial-software/airial-anisible.git" /tmp/ansible
   script:
-    - ansible-playbook -i /tmp/ansible/inventory/hosts.yml /tmp/ansible/deploy.yml -e "target_hosts=${TARGET_ENV}" -e "compose_file=${COMPOSE_FILE}"
+    - ansible-playbook -i /tmp/ansible/inventory/hosts.yml /tmp/ansible/playbooks/deploy.yml -e "target_hosts=${TARGET_ENV}" -e "compose_file=${COMPOSE_FILE}"
 
 deploy:test:
   extends: .deploy-template
