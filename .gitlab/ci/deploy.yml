@@ -11,15 +11,16 @@
     - chmod 700 ~/.ssh
     - ssh-keyscan -H "$TARGET_HOST" >> ~/.ssh/known_hosts
     - export GIT_SSL_CAINFO="$CI_SERVER_TLS_CA_FILE"
-    - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/airial-software/airial-ansible.git" /tmp/ansible
+    - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/airial-software/airial-anisible.git" /tmp/ansible
   script:
-    - ansible-playbook -i /tmp/ansible/inventory/hosts.yml /tmp/ansible/playbooks/deploy.yml -e "target_hosts=${TARGET_ENV}"
+    - ansible-playbook -i /tmp/ansible/inventory/hosts.yml /tmp/ansible/deploy.yml -e "target_hosts=${TARGET_ENV}" -e "compose_file=${COMPOSE_FILE}"
 
 deploy:test:
   extends: .deploy-template
   variables:
     TARGET_HOST: pronghorn-count-dev.arcc.uwyo.edu
     TARGET_ENV: test
+    COMPOSE_FILE: testing.compose.yml
     SSH_KEY_VAR: TESTING_SSH_KEY
   # rules:
   #   - if: $CI_COMMIT_BRANCH == "indev" && $CI_PIPELINE_SOURCE == "push"
@@ -29,6 +30,7 @@ deploy:test:
 #   variables:
 #     TARGET_HOST: <prod-hostname>.arcc.uwyo.edu
 #     TARGET_ENV: prod
+#     COMPOSE_FILE: production.compose.yml
 #     SSH_KEY_VAR: PROD_SSH_KEY
 #   rules:
 #     - if: $CI_COMMIT_BRANCH == "main"

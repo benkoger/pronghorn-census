@@ -19,7 +19,7 @@ services:
 
   pronghorn-api:
     container_name: prong_api
-    image: ghcr.io/benkoger/pronghorn-api:latest
+    image: ghcr.io/benkoger/airial-api:testing
     environment:
       SECRET_KEY: ${SECRET_KEY}
       AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3}
