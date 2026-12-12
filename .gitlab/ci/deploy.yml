@@ -5,7 +5,7 @@
     - deployment
   before_script:
     - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY_B64" | base64 -d | ssh-add -
+    - echo "${!SSH_KEY_VAR}" | tr -d '[:space:]' | base64 -d | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
     - ssh-keyscan -H "$TARGET_HOST" >> ~/.ssh/known_hosts
@@ -18,6 +18,7 @@ deploy:test:
   variables:
     TARGET_HOST: pronghorn-count-test.arcc.uwyo.edu
     TARGET_ENV: test
+    SSH_KEY_VAR: TESTING_SSH_KEY
   # rules:
   #   - if: $CI_COMMIT_BRANCH == "indev" && $CI_PIPELINE_SOURCE == "push"
 
@@ -26,6 +27,7 @@ deploy:test:
 #   variables:
 #     TARGET_HOST: <prod-hostname>.arcc.uwyo.edu
 #     TARGET_ENV: prod
+#     SSH_KEY_VAR: PROD_SSH_KEY
 #   rules:
 #     - if: $CI_COMMIT_BRANCH == "main"
 #       when: manual
