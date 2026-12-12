@@ -17,7 +17,7 @@
 deploy:test:
   extends: .deploy-template
   variables:
-    TARGET_HOST: pronghorn-count-test.arcc.uwyo.edu
+    TARGET_HOST: pronghorn-count-dev.arcc.uwyo.edu
     TARGET_ENV: test
     SSH_KEY_VAR: TESTING_SSH_KEY
   # rules:
