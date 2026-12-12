@@ -5,6 +5,7 @@
     - deployment
   before_script:
     - eval $(ssh-agent -s)
+    - eval "SSH_KEY_VAL=\$$SSH_KEY_VAR"
     - printf '%s' "${!SSH_KEY_VAR}" | tr -cd 'A-Za-z0-9+/=' | base64 -d | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
