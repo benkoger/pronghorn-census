@@ -10,6 +10,7 @@
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
     - ssh-keyscan -H "$TARGET_HOST" >> ~/.ssh/known_hosts
+    - export GIT_SSL_CAINFO="$CI_SERVER_TLS_CA_FILE"
     - git clone "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/airial-software/airial-ansible.git" /tmp/ansible
   script:
     - ansible-playbook -i /tmp/ansible/inventory/hosts.yml /tmp/ansible/playbooks/deploy.yml -e "target_hosts=${TARGET_ENV}"
