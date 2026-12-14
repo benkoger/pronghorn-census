@@ -15,7 +15,7 @@ Detailed technical documentation is available in the [`docs/`](./docs/) director
 * [Model-Assisted Labeling Pipeline](./docs/labeling-pipeline.md): Technical breakdown of the Auto-Cropper and Crop-Verifier workflow.
 * [Database & Authorization Architecture](./docs/database-and-auth.md): PostgreSQL schemas, custom Psycopg 3 abstraction layer, and SpiceDB ReBAC.
 * [Database ER Diagram](./docs/database/Er-diagram.pdf): Schema entity-relationship diagram (also on [dbdiagram.io](https://dbdiagram.io/d/Pronghorn-68542f3bf039ec6d36042887)).
-* [Canonical Database DDL](./docs/database/schemas/airial1-0.sql): Canonical PostgreSQL schema DDL reference.
+* [Canonical Database DDL](./docs/database/schemas/airial1-2.sql): Canonical PostgreSQL schema DDL reference.
 * [Agent Guide (AGENTS.md)](./AGENTS.md): Operational architecture and onboarding guide for AI coding assistants.
 
 ---
@@ -26,13 +26,13 @@ Detailed technical documentation is available in the [`docs/`](./docs/) director
 | :--- | :--- | :--- | :--- |
 | **Frontend** | Vue 3, TypeScript 5.8, Vite 6, Pinia, Bootstrap 5, Vue-Konva | `generator_web_app/` | Single Page Application for labeling, verification, and data administration |
 | **Backend API** | Python 3.13+, Flask 3.1, Werkzeug, Gunicorn, uv | `airial_api/` | RESTful API, custom database layer, and image processing routines |
-| **Database** | PostgreSQL 18 | `docs/database/schemas/airial1-0.sql`, `migrations/` | Relational datastore (`core`, `projectmanagement`, `usermanagement` schemas) |
+| **Database** | PostgreSQL 18 | `docs/database/schemas/airial1-2.sql`, `db_utils/migrations/` | Relational datastore (`core`, `projectmanagement`, `usermanagement` schemas) |
 | **Database Abstraction** | Psycopg 3 (`psycopg[binary]`, `psycopg-pool`) | `airial_api/database/` | **Strictly NO ORM**. Custom high-performance abstraction layer |
 | **Authorization** | SpiceDB (Authzed gRPC client) | `airial_api/database/spicedb_schema/schema.zed` | Relationship-Based Access Control (ReBAC) based on Google Zanzibar |
 | **Cache & Sessions** | Valkey 8.1 (open-source Redis fork) | Port 6379 | DB 0: Flask-Session, DB 1: Flask-Caching |
 | **Object Storage** | S3 API (ARCC Ceph Gateway or AWS S3) | Boto3 client | Storage for raw high-resolution aerial imagery, review crops, and artifacts |
 | **CV Engine** | OpenCV, NumPy, Scikit-Learn (KMeans) | `airial_api/crop_generator.py` | Spatial clustering and crop generation routines |
-| **Migrations** | Atlas | `migrations/` | Declarative and version-controlled SQL migrations |
+| **Migrations** | Atlas | `db_utils/migrations/` | Declarative and version-controlled SQL migrations |
 
 ---
 
@@ -135,10 +135,10 @@ GOOGLE_CLIENT_SECRET='your_client_secret'
 
 ### 2. Container Execution (Podman or Docker)
 
-Compose configurations are provided for local development and bootstrap:
+Compose configurations are provided for local development and bootstrap (assuming the private `airial-db` repo is cloned alongside this repo and symlinked via `ln -s ../airial-db local_db`):
 
 ```bash
-# Option A: Local Dev Mode (Restores sample database from local_db/pct_b and SpiceDB backup)
+# Option A: Local Dev Mode (Restores sample database from local_db/pct_b and SpiceDB backup from local_db/backup.zed)
 podman compose -f development.compose.yml up -d
 # or
 docker compose -f development.compose.yml up -d

@@ -89,9 +89,12 @@ Copy or create a `.env` file in the root of the repository. All services (contai
 
 ### Option A: Standard Local Development (with Sample Dataset)
 
-If you are developing features or testing workflows with pre-populated sample surveys and annotations:
+If you are developing features or testing workflows with pre-populated sample surveys and annotations (requires access to the private `airial-db` repository cloned adjacent to this repo and linked as `local_db`):
 
 ```bash
+# Link the private database dump/scripts repo once
+ln -s ../airial-db local_db
+
 # Using Podman
 podman compose -f development.compose.yml up -d
 
@@ -100,7 +103,7 @@ docker compose -f development.compose.yml up -d
 ```
 
 This starts:
-1. **PostgreSQL 18** (`prong_gres` on port `5432`): Auto-restores sample data from `local_db/pct_b`.
+1. **PostgreSQL 18** (`prong_gres` on port `5432`): Auto-restores sample data from `local_db/pct_b` using `local_db/restore.sh`.
 2. **SpiceDB** (`prong_spicedb` on port `50051`): Restores permissions from `local_db/backup.zed`.
 3. **Valkey 8.1** (`prong_dev_valkey` on port `6379`): Redis-compatible caching and session store.
 4. **Flask API** (`prong_dev_api` on port `8000`): Flask debug server with code mounted live from `./airial_api`.
@@ -155,7 +158,7 @@ Web app runs at `http://localhost:5173`.
 
 ## 4. Running the API Tests
 
-The tests run against the sample PostgreSQL database restored from `local_db/pct_b`. S3, Valkey, and SpiceDB are mocked in memory.
+The tests run against the sample PostgreSQL database restored from `local_db/pct_b` (via the `local_db -> ../airial-db` symlink). S3, Valkey, and SpiceDB are mocked in memory.
 
 Start the database container:
 ```bash
@@ -168,7 +171,7 @@ cd airial_api
 uv run pytest testing
 ```
 
-> **Note:** Local test runs execute serially by default. `local_db/pct_b` includes pre-existing `active_measurements` and `image_footprints` rows that test fixtures (`bare_survey`, `bare_image`) delete inside open rollback transactions; running with `pytest -n auto` against `pct_b` can hit PostgreSQL's 5s `statement_timeout` due to row-lock contention on slower hosts. CI runs in parallel (`-n auto`) against `local_db/test_seed.sql`, where those tables start empty.
+> **Note:** Local test runs execute serially by default. `local_db/pct_b` includes pre-existing `active_measurements` and `image_footprints` rows that test fixtures (`bare_survey`, `bare_image`) delete inside open rollback transactions; running with `pytest -n auto` against `pct_b` can hit PostgreSQL's 5s `statement_timeout` due to row-lock contention on slower hosts. CI runs in parallel (`-n auto`) against `db_utils/test_seed.sql`, where those tables start empty.
 
 ---
 

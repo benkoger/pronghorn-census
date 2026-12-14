@@ -174,3 +174,4 @@ scratch.txt
 *.env
 node_modules/
 node_modules/
+local_db

@@ -22,9 +22,9 @@ Spatial / geospatial tables use PostGIS geometries (`public.geometry(Polygon, 43
 
 ## 2. Migration Workflow
 
-Migrations are managed with Atlas in `local_db/migrations/`.
+Migrations are managed with Atlas in `db_utils/migrations/`.
 
-1. **Inspect canonical schema**: Check `docs/database/schemas/airial1-2.sql` and the active migration history in `local_db/migrations/`.
+1. **Inspect canonical schema**: Check `docs/database/schemas/airial1-2.sql` and the active migration history in `db_utils/migrations/`.
 2. **Update canonical schema**: Add or alter tables, columns, indexes, and constraints in `docs/database/schemas/airial1-<ver>.sql`.
    * *PostGIS types note*: Qualify PostGIS geometry types as `public.geometry(Polygon, 4326)` without double quotes so Atlas parses them without requiring `CREATE EXTENSION` inside the schema DDL.
 3. **Write the Atlas Migration**:
@@ -35,8 +35,8 @@ Migrations are managed with Atlas in `local_db/migrations/`.
      identifiers, `DEFERRABLE` on every foreign key), named `YYYYMMDDHHMMSS_<name>.sql`.
    * Refresh the checksum file and validate the directory (no database needed):
      ```bash
-     atlas migrate hash --dir "file://local_db/migrations"
-     atlas migrate validate --dir "file://local_db/migrations"
+     atlas migrate hash --dir "file://db_utils/migrations"
+     atlas migrate validate --dir "file://db_utils/migrations"
      ```
    * Prove the migration chain and the DDL agree: apply each to a fresh database created from
      `template_postgis` in `prong_gres` (`psql -v ON_ERROR_STOP=1 -f`), then compare the
@@ -45,18 +45,19 @@ Migrations are managed with Atlas in `local_db/migrations/`.
 4. **Apply Migration**:
    * Check status:
      ```bash
-     atlas migrate status --dir "file://local_db/migrations" --url "postgres://pronghorn_count:${DB_PASS}@localhost:5432/testing?sslmode=disable"
+     atlas migrate status --dir "file://db_utils/migrations" --url "postgres://pronghorn_count:${DB_PASS}@localhost:5432/testing?sslmode=disable"
      ```
    * If baseline versions exist that were already loaded into the target DB, set the baseline version:
      ```bash
-     atlas migrate set <baseline_version> --dir "file://local_db/migrations" --url "postgres://pronghorn_count:${DB_PASS}@localhost:5432/testing?sslmode=disable"
+     atlas migrate set <baseline_version> --dir "file://db_utils/migrations" --url "postgres://pronghorn_count:${DB_PASS}@localhost:5432/testing?sslmode=disable"
      ```
    * Apply pending migrations:
      ```bash
-     atlas migrate apply --dir "file://local_db/migrations" --url "postgres://pronghorn_count:${DB_PASS}@localhost:5432/testing?sslmode=disable"
+     atlas migrate apply --dir "file://db_utils/migrations" --url "postgres://pronghorn_count:${DB_PASS}@localhost:5432/testing?sslmode=disable"
      ```
-5. **Update Dev Backup Dump (`local_db/pct_b`)**:
-   * Build the new dump from the committed one, not from a working database: restore
+5. **Update Dev Backup Dump (`local_db/pct_b`, symlinked to `../airial-db`)**:
+   * `local_db` symlinks to the private `airial-db` repo (`ln -s ../airial-db local_db`); commit updated dump files in `airial-db`, not in this repository.
+   * Build the new dump from the committed one in `airial-db`, not from a working database: restore
      `local_db/pct_b` into a fresh database, apply the new migrations there, and dump that.
      A working database carries local rows the sample data should not.
    * Re-dump updated schemas to `local_db/pct_b` using directory format:

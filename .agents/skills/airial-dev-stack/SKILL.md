@@ -13,7 +13,7 @@ This runbook covers operating and troubleshooting the local development environm
 The project uses Podman (or Docker) Compose configurations at the repository root.
 
 ### Development Mode (with Sample Data)
-Uses pre-populated database backups (`local_db/pct_b`) and SpiceDB relationships (`local_db/backup.zed`):
+Requires the private `airial-db` repository cloned adjacent to this repo and symlinked at `local_db` (`ln -s ../airial-db local_db`). Uses pre-populated database backups (`local_db/pct_b`), init scripts (`local_db/restore.sh`), and SpiceDB relationships (`local_db/backup.zed`):
 ```bash
 podman compose -f development.compose.yml up -d
 # or docker compose -f development.compose.yml up -d

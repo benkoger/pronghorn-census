@@ -91,8 +91,8 @@ Queries dynamically resolve whether an integer or UUID was passed using `resolve
 
 ## 3. Schema Migrations (Atlas)
 
-Database schema changes are managed with [Atlas](https://atlasgo.io/) in the `local_db/migrations/` directory:
-* Versioned SQL migration files are tracked with an integrity checksum in `local_db/migrations/atlas.sum`.
+Database schema changes are managed with [Atlas](https://atlasgo.io/) in the `db_utils/migrations/` directory:
+* Versioned SQL migration files are tracked with an integrity checksum in `db_utils/migrations/atlas.sum`.
 * The canonical schema definition for reference is maintained in `docs/database/schemas/airial1-2.sql`.
 * Ephemeral development diffing and migration applications are executed against the running `prong_gres` database container.
 
