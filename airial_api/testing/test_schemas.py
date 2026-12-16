@@ -92,18 +92,16 @@ class TestSchemas(APITester):
             Label.Response.model_validate(item)
 
     def test_get_schema_labels_not_found(self, auth_client: FlaskClient) -> None:
-        """Verify empty list responses for labels under non-existent schemas.
+        """Verify 404 responses for labels under non-existent schemas.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
         res_uuid = auth_client.get(f"{SCHEMAS_URL}/{uuid4()}/labels")
-        assert res_uuid.status_code == 200
-        assert res_uuid.get_json() == []
+        assert res_uuid.status_code == 404
 
         res_int = auth_client.get(f"{SCHEMAS_URL}/999999999/labels")
-        assert res_int.status_code == 200
-        assert res_int.get_json() == []
+        assert res_int.status_code == 404
 
     # -------------------------------------------------------------------------
     # 2. GET Schema Models
@@ -140,18 +138,16 @@ class TestSchemas(APITester):
             Model.Response.model_validate(item)
 
     def test_get_schema_models_not_found(self, auth_client: FlaskClient) -> None:
-        """Verify empty list responses for models under non-existent schemas.
+        """Verify 404 responses for models under non-existent schemas.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
         res_uuid = auth_client.get(f"{SCHEMAS_URL}/{uuid4()}/models")
-        assert res_uuid.status_code == 200
-        assert res_uuid.get_json() == []
+        assert res_uuid.status_code == 404
 
         res_int = auth_client.get(f"{SCHEMAS_URL}/999999999/models")
-        assert res_int.status_code == 200
-        assert res_int.get_json() == []
+        assert res_int.status_code == 404
 
     # -------------------------------------------------------------------------
     # 3. POST Create Schema
@@ -203,7 +199,8 @@ class TestSchemas(APITester):
         assert del_res.data == b""
 
         assert (
-            auth_client.get(f"{SCHEMAS_URL}/{created['uuid']}/labels").get_json() == []
+            auth_client.get(f"{SCHEMAS_URL}/{created['uuid']}/labels").status_code
+            == 404
         )
 
     def test_delete_schema_by_int_id(self, auth_client: FlaskClient) -> None:
@@ -224,7 +221,7 @@ class TestSchemas(APITester):
         assert (
             auth_client.get(
                 f"{SCHEMAS_URL}/{created['schema_id']}/labels"
-            ).get_json()
-            == []
+            ).status_code
+            == 404
         )
 
