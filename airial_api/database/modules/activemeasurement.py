@@ -1009,12 +1009,38 @@ def create_generation(
 
     Raises:
         MeasurementBlocked: When the generation does not follow the stored
-            ones, or one with its number is stored already.
+            ones, one with its number is stored already, or any reviewed area
+            does not belong to the measurement's survey.
     """
     try:
         check_next(get_proposals(cursor, db, measurement), proposal)
     except ValueError as error:
         raise MeasurementBlocked(str(error))
+
+    if proposal.generation == 0:
+        cursor.row_factory = tuple_row
+        cursor.execute(
+            sql.SQL("""
+                SELECT ra.reviewed_area_id
+                FROM core.reviewed_area ra
+                JOIN core.images i ON i.image_id = ra.image_id
+                WHERE ra.reviewed_area_id = ANY(%(reviewed_area_ids)s)
+                  AND i.survey_id = %(survey_id)s;
+            """),
+            {
+                "reviewed_area_ids": proposal.reviewed_area_ids,
+                "survey_id": measurement.survey_id,
+            },
+        )
+        valid_ids = {row[0] for row in cursor.fetchall()}
+        foreign_ids = [
+            rid for rid in proposal.reviewed_area_ids if rid not in valid_ids
+        ]
+        if foreign_ids:
+            raise MeasurementBlocked(
+                f"Reviewed areas {foreign_ids[:5]} do not belong to survey "
+                f"{measurement.survey_id}."
+            )
 
     req = CreateProposalGenerationReq(
         active_measurement_ids=Keyring(

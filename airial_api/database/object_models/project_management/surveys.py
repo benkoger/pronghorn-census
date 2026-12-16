@@ -13,7 +13,16 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict
 
-from ..base import DBbase, Keyring, create_spice_update
+from ..base import (
+    AuthTarget,
+    DBbase,
+    Keyring,
+    RequestBase,
+    ResourceRequest,
+    create_spice_update,
+)
+from .herd_units import HerdUnit
+from .projects import Project
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
@@ -31,7 +40,7 @@ class SurveyStatus(StrEnum):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateSurveyReq(BaseModel):
+class CreateSurveyReq(ResourceRequest):
     """Request schema for creating a survey."""
 
     project_ids: Keyring
@@ -42,11 +51,15 @@ class CreateSurveyReq(BaseModel):
     status: SurveyStatus | None = None
     survey_area: float | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent project and herd unit authorization targets."""
+        return [(Project, self.project_ids), (HerdUnit, self.herd_unit_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateSurveyReq(BaseModel):
+class UpdateSurveyReq(ResourceRequest):
     """Request schema for updating a survey."""
 
     survey_date: datetime | None = None
@@ -56,7 +69,7 @@ class UpdateSurveyReq(BaseModel):
     survey_area: float | None = None
 
 
-class SurveyImageQuery(BaseModel):
+class SurveyImageQuery(RequestBase):
     """Query parameters for survey images pagination."""
 
     page: int | None = None
@@ -82,6 +95,7 @@ class Survey(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("projectmanagement", "surveys")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("survey_id")
+    __spice_type__: ClassVar[str | None] = "survey"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

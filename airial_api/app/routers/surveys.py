@@ -9,7 +9,7 @@ from flask_login import (
 )
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.core.annotations import Annotation
 from database.object_models.core.images import Image
@@ -29,7 +29,7 @@ surveyBp = Blueprint("surveys", __name__, url_prefix="/api/v1/surveys")
 @surveyBp.get("/<int:survey_id>")
 @surveyBp.get("/<uuid:survey_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 def get_by_id(survey_id: int | UUID):
     """Request a survey object from the database using its integer PK or UUID.
 
@@ -73,7 +73,7 @@ def get_by_id(survey_id: int | UUID):
 @surveyBp.get("/<int:survey_id>/annotations")
 @surveyBp.get("/<uuid:survey_id>/annotations")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 def get_annotations(survey_id: int | UUID):
     """Retrieve all annotations associated with a specific survey.
 
@@ -119,7 +119,7 @@ def get_annotations(survey_id: int | UUID):
 @surveyBp.get("/<int:survey_id>/herd-units")
 @surveyBp.get("/<uuid:survey_id>/herd-units")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 def get_herd_units(survey_id: int | UUID):
     """Retrieve all herd units associated with a specific survey.
 
@@ -167,7 +167,7 @@ def get_herd_units(survey_id: int | UUID):
 
 @surveyBp.get("/<string:survey_id>/images")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 @validate()
 def get_images(query: SurveyImageQuery, survey_id: str):
     """Retrieve images belonging to a specific survey with optional pagination.
@@ -240,7 +240,7 @@ def get_images(query: SurveyImageQuery, survey_id: str):
 @surveyBp.get("/<int:survey_id>/annotated_images")
 @surveyBp.get("/<uuid:survey_id>/annotated_images")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 def get_annotated_images(survey_id: int | UUID):
     """Retrieve annotated images within a survey, optionally filtered by label, herd unit, and date range.
 
@@ -320,8 +320,8 @@ def get_annotated_images(survey_id: int | UUID):
 
 @surveyBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create(body: CreateSurveyReq):
     """Create a new survey object.
 
@@ -363,7 +363,7 @@ def create(body: CreateSurveyReq):
 @surveyBp.patch("/<int:survey_id>")
 @surveyBp.patch("/<uuid:survey_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 @validate()
 def update(body: UpdateSurveyReq, survey_id: int | UUID):
     """Update survey metadata by its integer ID or UUID.
@@ -415,7 +415,7 @@ def update(body: UpdateSurveyReq, survey_id: int | UUID):
 @surveyBp.delete("/<int:survey_id>")
 @surveyBp.delete("/<uuid:survey_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Survey, "survey_id", "access")
 def delete_survey(survey_id: int | UUID):
     """Delete a survey by its integer ID or UUID.
 
