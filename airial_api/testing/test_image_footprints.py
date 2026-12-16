@@ -285,11 +285,11 @@ class TestImageFootprints(APITester):
     def test_delete_image_footprint_non_existent_idempotent(
         self, auth_client: FlaskClient
     ) -> None:
-        """Verify deleting non-existent footprint IDs succeeds idempotently with 204.
+        """Verify deleting non-existent footprint IDs returns 404.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        assert auth_client.delete(f"{FOOTPRINTS_URL}/{uuid4()}").status_code == 204
-        assert auth_client.delete(f"{FOOTPRINTS_URL}/999999999").status_code == 204
+        assert auth_client.delete(f"{FOOTPRINTS_URL}/{uuid4()}").status_code == 404
+        assert auth_client.delete(f"{FOOTPRINTS_URL}/999999999").status_code == 404
 
