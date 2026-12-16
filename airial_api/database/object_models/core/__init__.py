@@ -51,7 +51,6 @@ from .images import (
 from .predictions import (
     CreatePredictionReq,
     Prediction,
-    PredictionQuery,
     UpdatePredictionReq,
 )
 from .proposal_generations import CreateProposalGenerationReq, ProposalGeneration
@@ -86,7 +85,6 @@ __all__ = [
     "ImageMixin",
     "Prediction",
     "PredictionCrop",
-    "PredictionQuery",
     "PresignedImageGetReq",
     "ProposalGeneration",
     "RAQuery",

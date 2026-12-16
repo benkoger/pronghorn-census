@@ -10,45 +10,26 @@ from uuid import UUID
 from authzed.api.v1 import RelationshipUpdate
 from psycopg import Cursor, sql
 from psycopg.rows import class_row
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict
 
+from database.object_models.user_management.organizations import Organization
 from database.object_models.user_management.roles import Role
 from database.object_models.user_management.users import User
 
-from ..base import DBbase, Keyring, create_spice_update
+from ..base import AuthTarget, DBbase, Keyring, ResourceRequest, create_spice_update
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class ProjectQuery(BaseModel):
-    """Query parameters for projects."""
-
-    project_id: list[int | UUID] | None = None
-
-    @field_validator("project_id", mode="before")
-    @classmethod
-    def ensure_list(cls, value: int | UUID | list[int | UUID] | None) -> list[int | UUID] | None:
-        """Ensure project ID is a list.
-
-        Args:
-            value: Single project ID, list of project IDs, or None.
-
-        Returns:
-            List of project IDs or None.
-        """
-        if isinstance(value, list):
-            return value
-        return [value]
-
-
-# ---------------------------------------------------------------------------------------------------------------------------
-
-
-class createProjectReq(BaseModel):
+class createProjectReq(ResourceRequest):
     """Request schema for creating a project."""
 
     name: str
     organization_ids: Keyring
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent organization authorization target."""
+        return [(Organization, self.organization_ids)]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -66,6 +47,7 @@ class Project(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("projectmanagement", "projects")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("project_id")
+    __spice_type__: ClassVar[str | None] = "project"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

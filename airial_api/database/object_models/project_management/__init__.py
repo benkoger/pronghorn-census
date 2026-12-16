@@ -15,7 +15,6 @@ from .herd_units import (
 from .labels import (
     CreateLabelReq,
     Label,
-    LabelQuery,
 )
 from .models import (
     CreateModelReq,
@@ -32,7 +31,6 @@ from .projectmanagement_bindings import (
 )
 from .projects import (
     Project,
-    ProjectQuery,
     createProjectReq,
 )
 from .schemas import (
@@ -57,11 +55,9 @@ __all__ = [
     "CreateSurveyReq",
     "HerdUnit",
     "Label",
-    "LabelQuery",
     "Model",
     "ModelType",
     "Project",
-    "ProjectQuery",
     "ProjectsHerdUnits",
     "ProjectsModels",
     "ProjectsSchemas",

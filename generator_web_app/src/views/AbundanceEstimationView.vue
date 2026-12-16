@@ -241,8 +241,9 @@ async function finishMeasurement() {
   finishError.value = "";
   try {
     await api.post(`active-measurements/${uuid}/finish`);
-    finishArmed.value = false;
-    await onVerifierDone();
+    // The overview shows the completed estimate at once; the figures follow from the refresh
+    if (estimate.value) estimate.value = { ...estimate.value, status: "finished", can_resume: true };
+    onVerifierDone();
   } catch (err) {
     finishError.value = err instanceof Error ? err.message : "Could not finish the measurement";
   } finally {
@@ -271,8 +272,13 @@ async function continueRefining() {
   estimateError.value = "";
   try {
     await api.post(`active-measurements/${uuid}/resume`);
-    await refreshEstimate();
-    if (canReview.value) startReviewing();
+    // The review opens at once; the estimate is refreshed behind it
+    if (estimate.value) {
+      const status = estimate.value.stop_recommended_at != null ? "target met" : "measuring";
+      estimate.value = { ...estimate.value, status, can_resume: false };
+    }
+    startReviewing();
+    refreshEstimate();
   } catch (err) {
     estimateError.value = err instanceof Error ? err.message : "Could not resume the measurement";
   } finally {

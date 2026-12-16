@@ -65,7 +65,7 @@ Airial is an aerial wildlife census and abundance estimation platform designed f
 ### 4. Authorization & Permissions (SpiceDB)
 * **ReBAC Engine**: Built on Google Zanzibar concepts using [SpiceDB](https://authzed.com/spicedb).
 * **Schema Definition**: Located in `airial_api/database/spicedb_schema/schema.zed`.
-* **Route Protection**: Declarative route decorators (`@permission_required("access")`, `@roles_required("admin")`) enforce permissions via gRPC calls to SpiceDB before executing business logic.
+* **Route Protection**: Explicit per-route authorization decorators in `airial_api/app/decorators/` (`@path_permission_required`, `@query_permission_required`, `@body_permission_required`, `@bulk_permission_required`, `@roles_required`) pair with `RequestBase` schemas (`auth_targets()`) to enforce permissions via batched gRPC calls to SpiceDB before executing business logic.
 
 ### 5. Cache & Session Store (Valkey 8.1)
 * Open-source, drop-in Redis fork.

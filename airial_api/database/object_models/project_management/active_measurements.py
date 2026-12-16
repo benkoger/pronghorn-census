@@ -10,14 +10,24 @@ from uuid import UUID
 from authzed.api.v1 import RelationshipUpdate
 from psycopg import Cursor, sql
 from psycopg.rows import class_row
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from database.object_models.base import DBbase, Keyring, create_spice_update
+from database.object_models.base import (
+    AuthTarget,
+    DBbase,
+    IdQuery,
+    Keyring,
+    ResourceRequest,
+    create_spice_update,
+)
+from database.object_models.project_management.labels import Label
+from database.object_models.project_management.models import Model
+from database.object_models.project_management.surveys import Survey
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateActiveMeasurement(BaseModel):
+class CreateActiveMeasurement(ResourceRequest):
     """Request schema for creating an active measurement."""
 
     survey_ids: Keyring
@@ -31,20 +41,28 @@ class CreateActiveMeasurement(BaseModel):
     final_ci_upper: float | None = None
     final_ci_lower: float | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return survey and label authorization targets."""
+        return [(Survey, self.survey_ids), (Label, self.label_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class ActiveMeasurementQuery(BaseModel):
+class ActiveMeasurementQuery(IdQuery):
     """The survey whose current measurement a request is about."""
 
     survey_id: UUID
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return target survey for active measurement query."""
+        return [(Survey, self.survey_id)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateTilesReq(BaseModel):
+class CreateTilesReq(ResourceRequest):
     """The survey to cut into tiles and, optionally, which of its images.
 
     Attributes:
@@ -55,11 +73,20 @@ class CreateTilesReq(BaseModel):
     survey_id: UUID
     image_ids: list[int] | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return survey and optional image authorization targets."""
+        from database.object_models.core.images import Image
+
+        targets: list[AuthTarget] = [(Survey, self.survey_id)]
+        if self.image_ids:
+            targets.append((Image, self.image_ids))
+        return targets
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateProposalReq(BaseModel):
+class CreateProposalReq(ResourceRequest):
     """A proposal generation as the fitting service posts it.
 
     The generation number is assigned by the server: the next one after
@@ -81,11 +108,22 @@ class CreateProposalReq(BaseModel):
     model_id: int | None = None
     alpha: float | None = None
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return reviewed area and optional regression model authorization targets."""
+        from database.object_models.core.images import ReviewedArea
+
+        targets: list[AuthTarget] = []
+        if self.reviewed_area_ids:
+            targets.append((ReviewedArea, self.reviewed_area_ids))
+        if self.model_id is not None:
+            targets.append((Model, self.model_id))
+        return targets
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateTermsReq(BaseModel):
+class CreateTermsReq(ResourceRequest):
     """What a survey's terms need that the database does not hold.
 
     The surveyed area, the area of each transect, the overlap factor and the
@@ -101,13 +139,13 @@ class CreateTermsReq(BaseModel):
 
     habitable_area_m2: float
     area_sigma_m2: float = 0.0
-    area_draws: list[float] = []
+    area_draws: list[float] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateActiveMeasurement(BaseModel):
+class UpdateActiveMeasurement(ResourceRequest):
     """Request schema for updating an active measurement."""
 
     retraining_cadence: int | None = None
@@ -141,6 +179,7 @@ class ActiveMeasurement(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("projectmanagement", "active_measurements")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("active_measurement_id")
+    __spice_type__: ClassVar[str | None] = "active_measurement"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
