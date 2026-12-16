@@ -7,7 +7,11 @@ from flask import Blueprint, Response, current_app
 from flask_login import current_user, login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required, roles_required
+from app.decorators import (
+    body_permission_required,
+    path_permission_required,
+    roles_required,
+)
 from app.extensions import base, cache, s3
 from crop_generator import create_subcrop
 from database.errors import ObjectNotFound
@@ -40,7 +44,7 @@ imageBp = Blueprint("images", __name__, url_prefix="/api/v1/images")
 @imageBp.get("/<int:image_id>")
 @imageBp.get("/<uuid:image_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 def get_by_id(image_id: int | UUID):
     """Request an image object from the database using its integer PK or UUID.
 
@@ -81,7 +85,6 @@ def get_by_id(image_id: int | UUID):
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 
-@permission_required("access")
 @imageBp.get("/prediction_crops/<string:prediction_id>")
 def get_prediction_crop(prediction_id: str):
     """Retrieve a cached prediction crop image.
@@ -126,6 +129,7 @@ def get_prediction_crop(prediction_id: str):
 @imageBp.get("/<int:image_id>/crops")
 @imageBp.get("/<uuid:image_id>/crops")
 @login_required
+@path_permission_required(Image, "image_id", "access")
 def get_crops(image_id: int | UUID):
     """Retrieve crops for a specific image.
 
@@ -175,7 +179,7 @@ def get_crops(image_id: int | UUID):
 @imageBp.get("/<int:image_id>/predictions")
 @imageBp.get("/<uuid:image_id>/predictions")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 def get_predictions(image_id: int | UUID):
     """Retrieve all predictions for a specific image.
 
@@ -219,7 +223,7 @@ def get_predictions(image_id: int | UUID):
 @imageBp.get("/<int:image_id>/metadata")
 @imageBp.get("/<uuid:image_id>/metadata")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 def get_metadata(image_id: int | UUID):
     """Retrieve metadata associated with a specific image.
 
@@ -264,7 +268,7 @@ def get_metadata(image_id: int | UUID):
 @imageBp.get("/<int:image_id>/footprints")
 @imageBp.get("/<uuid:image_id>/footprints")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 def get_footprints(image_id: int | UUID):
     """Retrieve footprints associated with a specific image.
 
@@ -309,7 +313,7 @@ def get_footprints(image_id: int | UUID):
 @imageBp.get("/<int:image_id>/annotations")
 @imageBp.get("/<uuid:image_id>/annotations")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 def get_annotations(image_id: int | UUID):
     """Retrieve all annotations for a specific image.
 
@@ -353,8 +357,8 @@ def get_annotations(image_id: int | UUID):
 
 @imageBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create(body: CreateImageReq):
     """Create a new image object.
 
@@ -391,8 +395,8 @@ def create(body: CreateImageReq):
 
 @imageBp.post("/presigned-get-url")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create_presigned_get(body: PresignedImageGetReq):
     """Generate a presigned GET URL for an image.
 
@@ -438,8 +442,8 @@ def create_presigned_get(body: PresignedImageGetReq):
 @imageBp.post("/presigned-put-url")
 @login_required
 @roles_required("admin")
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create_chunk_presigned_put(body: CreatePresignedPutReq):
     """Generates a pre-signed URL for a single file chunk (UploadPart).
 
@@ -493,7 +497,7 @@ def create_chunk_presigned_put(body: CreatePresignedPutReq):
 
 @imageBp.post("/create-multipart-upload")
 @login_required
-@permission_required("access")
+@roles_required("admin")
 @validate()
 def create_multipart_upload(body: CreateImageMultiPartUploadReq):
     """Initiates a new multipart upload.
@@ -535,7 +539,7 @@ def create_multipart_upload(body: CreateImageMultiPartUploadReq):
 
 @imageBp.post("/complete-multipart-upload")
 @login_required
-@permission_required("access")
+@roles_required("admin")
 @validate()
 def complete_upload(body: CompleteMultiPartUploadReq):
     """Completes a new multipart upload.
@@ -578,7 +582,7 @@ def complete_upload(body: CompleteMultiPartUploadReq):
 
 @imageBp.post("/abort-multipart-upload")
 @login_required
-@permission_required("access")
+@roles_required("admin")
 @validate()
 def abort_upload(body: AbortMultiPartUploadReq):
     """Abort an ongoing multipart upload.
@@ -620,8 +624,8 @@ def abort_upload(body: AbortMultiPartUploadReq):
 
 @imageBp.post("/prediction_crops")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def get_prediciton(body: CreatePredictionCropReq):
     """Generate and cache prediction crop chips.
 
@@ -676,7 +680,7 @@ def get_prediciton(body: CreatePredictionCropReq):
 @imageBp.patch("/<int:image_id>")
 @imageBp.patch("/<uuid:image_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 @validate()
 def update(body: UpdateImageReq, image_id: int | UUID):
     """Update image object in the database.
@@ -726,7 +730,6 @@ def update(body: UpdateImageReq, image_id: int | UUID):
 
 @imageBp.patch("/close-user-images")
 @login_required
-@permission_required("access")
 def close_user_images():
     """Close all images currently opened by the authenticated user.
 
@@ -760,7 +763,7 @@ def close_user_images():
 @imageBp.delete("/<int:image_id>")
 @imageBp.delete("/<uuid:image_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Image, "image_id", "access")
 def delete_image(image_id: int | UUID):
     """Delete an image and its associated records by integer ID or UUID.
 

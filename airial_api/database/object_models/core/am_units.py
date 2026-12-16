@@ -12,12 +12,18 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict
 
-from database.object_models.base import DBbase, Keyring, create_spice_update
+from database.object_models.base import (
+    AuthTarget,
+    DBbase,
+    Keyring,
+    ResourceRequest,
+    create_spice_update,
+)
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class CreateAmUnitReq(BaseModel):
+class CreateAmUnitReq(ResourceRequest):
     """Request schema for creating an active measurement unit."""
 
     previous_unit_id: int | None = None
@@ -35,11 +41,29 @@ class CreateAmUnitReq(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return active measurement, model, and reviewed area authorization targets."""
+        from database.object_models.project_management.active_measurements import (
+            ActiveMeasurement,
+        )
+        from database.object_models.project_management.models import Model
+
+        from .images import ReviewedArea
+
+        targets: list[AuthTarget] = [
+            (ActiveMeasurement, self.active_measurement_ids),
+            (Model, self.reg_model_ids),
+            (Model, self.dect_model_ids),
+        ]
+        if self.reviewed_area_ids is not None:
+            targets.append((ReviewedArea, self.reviewed_area_ids))
+        return targets
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateAmUnitReq(BaseModel):
+class UpdateAmUnitReq(ResourceRequest):
     """Request schema for updating an active measurement unit."""
 
     next_unit_id: int | None = None
@@ -78,6 +102,7 @@ class AmUnit(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "am_units")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("am_unit_id")
+    __spice_type__: ClassVar[str | None] = "am_unit"
 
     # -----------------------------------------------------------------------------------------------------------------------
 

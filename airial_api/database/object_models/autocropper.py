@@ -3,14 +3,19 @@
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, model_validator
+from pydantic import model_validator
 
-from database.object_models.base import PrimaryKey
+from database.object_models.base import (
+    AuthTarget,
+    IdQuery,
+    PrimaryKeyList,
+    ResourceRequest,
+)
 
-from .core import Prediction
+from .core import Image, Prediction
 
 
-class AutoCropperBatchQuery(BaseModel):
+class AutoCropperBatchQuery(IdQuery):
     """Query parameters for fetching a batch of candidate images to auto-crop."""
 
     survey_id: UUID
@@ -20,13 +25,34 @@ class AutoCropperBatchQuery(BaseModel):
     batch_size: int
     min_confidence: float
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return survey, herd unit, and model authorization targets."""
+        from database.object_models.project_management.herd_units import HerdUnit
+        from database.object_models.project_management.models import Model
+        from database.object_models.project_management.surveys import Survey
 
-class AutoCropReq(BaseModel):
+        return [
+            (Survey, self.survey_id),
+            (HerdUnit, self.herd_unit_id),
+            (Model, self.model_id),
+        ]
+
+
+class AutoCropReq(ResourceRequest):
     """Request model for auto-cropping an image with candidate predictions."""
 
     image_id: UUID
     predictions: list[Prediction]
-    label_ids: list[PrimaryKey]
+    label_ids: PrimaryKeyList
+
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return image and label authorization targets."""
+        from database.object_models.project_management.labels import Label
+
+        targets: list[AuthTarget] = [(Image, self.image_id)]
+        if self.label_ids:
+            targets.append((Label, self.label_ids))
+        return targets
 
     @model_validator(mode="before")
     @classmethod
