@@ -8,6 +8,7 @@ from flask.testing import FlaskClient
 from testing_core import APITester
 
 from database.object_models.user_management.organizations import Organization
+from database.object_models.user_management.users import User
 
 ORGS_URL = "/api/v1/organizations"
 
@@ -46,9 +47,10 @@ class TestOrganizations(APITester):
             uuid=org_uuid,
         )
 
-        with patch.object(
-            Organization, "_create", return_value=(stub_org, [])
-        ) as mock_create:
+        with (
+            patch.object(User, "hasRole", return_value=True),
+            patch.object(Organization, "_create", return_value=(stub_org, [])) as mock_create,
+        ):
             response = auth_client.post(
                 ORGS_URL,
                 json={
@@ -73,9 +75,10 @@ class TestOrganizations(APITester):
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        response = auth_client.post(
-            ORGS_URL, json={"name": f"Org_{uuid4().hex[:8]}"}
-        )
+        with patch.object(User, "hasRole", return_value=True):
+            response = auth_client.post(
+                ORGS_URL, json={"name": f"Org_{uuid4().hex[:8]}"}
+            )
         assert response.status_code == 400
         data = response.get_json()
         assert data["message"] == "Failed to create Organization"
@@ -88,11 +91,12 @@ class TestOrganizations(APITester):
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        assert auth_client.post(ORGS_URL, json={}).status_code == 400
-        assert (
-            auth_client.post(
-                ORGS_URL, json={"logo_url": "https://example.com/logo.png"}
-            ).status_code
-            == 400
-        )
+        with patch.object(User, "hasRole", return_value=True):
+            assert auth_client.post(ORGS_URL, json={}).status_code == 400
+            assert (
+                auth_client.post(
+                    ORGS_URL, json={"logo_url": "https://example.com/logo.png"}
+                ).status_code
+                == 400
+            )
 
