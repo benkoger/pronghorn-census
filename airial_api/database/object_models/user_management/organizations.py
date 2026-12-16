@@ -11,12 +11,12 @@ from authzed.api.v1 import RelationshipUpdate
 from psycopg import Cursor, sql
 from pydantic import BaseModel, ConfigDict
 
-from ..base import DBbase
+from ..base import DBbase, ResourceRequest
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateOrganizationReq(BaseModel):
+class UpdateOrganizationReq(ResourceRequest):
     """Request schema for updating an organization."""
 
     name: str | None = None
@@ -26,7 +26,7 @@ class UpdateOrganizationReq(BaseModel):
 # --------------------------------------------------------------------------------------------------------------------------
 
 
-class createOrganizationReq(BaseModel):
+class createOrganizationReq(ResourceRequest):
     """Request schema for creating an organization."""
 
     name: str
@@ -49,6 +49,7 @@ class Organization(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("usermanagement", "organizations")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("organization_id")
+    __spice_type__: ClassVar[str | None] = "organization"
 
     # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

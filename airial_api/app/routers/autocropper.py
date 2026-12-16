@@ -7,7 +7,7 @@ from flask import Blueprint, current_app
 from flask_login import current_user, login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, query_permission_required
 from app.extensions import base, cache, s3
 from crop_generator import auto_crop
 from database.object_models import (
@@ -31,8 +31,8 @@ cropBp = Blueprint("autocropper", __name__, url_prefix="/api/v1/autocropper")
 
 @cropBp.get("/batch")
 @login_required
-@permission_required("access")
 @validate()
+@query_permission_required("access")
 def fetch_batch(query: AutoCropperBatchQuery):
     """Fetch a candidate batch of images and predictions for auto-cropping.
 
@@ -101,8 +101,8 @@ def fetch_batch(query: AutoCropperBatchQuery):
 
 @cropBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def auto_crop_image(body: AutoCropReq):
     """Generate spatial crops and draft annotations for an image using KMeans clustering.
 

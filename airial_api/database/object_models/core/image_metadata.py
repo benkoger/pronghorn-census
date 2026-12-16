@@ -13,14 +13,21 @@ from psycopg import Cursor, sql
 from psycopg.rows import class_row
 from pydantic import BaseModel, ConfigDict
 
-from database.object_models.base import DBbase, Keyring, create_spice_update
+from database.object_models.base import (
+    AuthTarget,
+    DBbase,
+    Keyring,
+    ResourceRequest,
+    create_spice_update,
+)
+from database.object_models.core.images import Image
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 NO_TRANSECT = -1 # transect_id of an image that is on no flight line.
 
 
-class CreateImageMetadataReq(BaseModel):
+class CreateImageMetadataReq(ResourceRequest):
     """Request schema for creating image metadata."""
 
     image_ids: Keyring
@@ -37,11 +44,15 @@ class CreateImageMetadataReq(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
+    def auth_targets(self) -> list[AuthTarget]:
+        """Return parent image authorization target."""
+        return [(Image, self.image_ids)]
+
 
 # ---------------------------------------------------------------------------------------------------------------------------
 
 
-class UpdateImageMetadataReq(BaseModel):
+class UpdateImageMetadataReq(ResourceRequest):
     """Request schema for updating image metadata."""
 
     captured_at: datetime | None = None
@@ -81,6 +92,7 @@ class ImageMetadata(DBbase):
 
     __table__: ClassVar[sql.Identifier] = sql.Identifier("core", "image_metadata")
     __pk__: ClassVar[sql.Identifier] = sql.Identifier("metadata_id")
+    __spice_type__: ClassVar[str | None] = "image_metadata"
 
     # -----------------------------------------------------------------------------------------------------------------------
 
