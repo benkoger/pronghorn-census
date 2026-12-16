@@ -96,9 +96,14 @@ platform (root)
                           └── label
 ```
 
-### Route Enforcement (`airial_api/app/decorators.py`)
-* `@permission_required("access")`: Automatically inspects request parameters (e.g., `image_id`, `herd_unit_id`), checks object existence in DB, extracts UUIDs, and executes a SpiceDB `CheckPermission` or `BulkCheckPermission`.
+### Route Enforcement (`airial_api/app/decorators/`)
+* Explicit per-request-type SpiceDB decorators paired to each route:
+  * `@path_permission_required(ModelCls, param, permission)`: Authorizes a resource identified by a route path parameter.
+  * `@query_permission_required(permission)`: Authorizes targets declared by a validated `IdQuery` (`query.auth_targets()`).
+  * `@body_permission_required(permission)`: Authorizes targets declared by a validated `ResourceRequest` (`body.auth_targets()`).
+  * `@bulk_permission_required(permission, ModelCls=None, allow_missing=False)`: Authorizes `BulkRequest` (`object_ids`) or `BatchRequest` (`requests`) payloads.
 * `@roles_required("admin")`: Enforces traditional administrative roles on users.
+* Request/query schemas inherit from `RequestBase` (`IdQuery`, `BulkRequest`, `ResourceRequest`, `BatchRequest[ItemT]`) in `airial_api/database/object_models/base.py`, while `DBbase.__spice_type__` declares the SpiceDB object type on each model.
 * When inserting records that live under parents, the API writes the corresponding relationship into SpiceDB using `Database.write_spice_relationships(...)`.
 
 ---

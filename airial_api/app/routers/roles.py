@@ -6,7 +6,6 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
 from app.extensions import base
 from database.object_models.base import BulkRequest
 from database.object_models.user_management.roles import Role
@@ -19,7 +18,6 @@ roleBp = Blueprint("roles", __name__, url_prefix="/api/v1/roles")
 
 @roleBp.get("")
 @login_required
-@permission_required("access")
 @validate()
 def get(query: BulkRequest):
     """Retrieve multiple roles by a list of integer IDs or UUIDs.
@@ -60,7 +58,6 @@ def get(query: BulkRequest):
 @roleBp.get("/<int:role_id>")
 @roleBp.get("/<uuid:role_id>")
 @login_required
-@permission_required("access")
 @validate()
 def get_by_id(role_id: int | UUID):
     """Request a role object from the database using its integer PK or UUID.

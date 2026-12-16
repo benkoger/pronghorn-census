@@ -6,7 +6,7 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.project_management import CreateModelReq
 from database.object_models.project_management.models import Model, UpdateModelReq
@@ -21,7 +21,7 @@ modelBp = Blueprint("models", __name__, url_prefix="/api/v1/models")
 @modelBp.get("/<int:model_id>")
 @modelBp.get("/<uuid:model_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_by_id(model_id: int | UUID):
     """Request a model object from the database using its integer PK or UUID.
 
@@ -64,7 +64,7 @@ def get_by_id(model_id: int | UUID):
 
 @modelBp.get("/<string:model_id>/json")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_json_all():
     """Retrieve all dataset JSON configurations for a specific model from S3.
 
@@ -96,7 +96,7 @@ def get_json_all():
 
 @modelBp.get("/<string:model_id>/json/train")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_json_train():
     """Retrieve train dataset JSON for a specific model from S3.
 
@@ -128,7 +128,7 @@ def get_json_train():
 
 @modelBp.get("/<string:model_id>/json/val")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_json_test():
     """Retrieve validation dataset JSON for a specific model from S3.
 
@@ -160,7 +160,7 @@ def get_json_test():
 
 @modelBp.get("/<string:model_id>/weights")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_weights():
     """Retrieve weights artifact file for a specific model from S3.
 
@@ -192,7 +192,7 @@ def get_weights():
 
 @modelBp.get("/<string:model_id>/config")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_config():
     """Retrieve architecture configuration file for a specific model from S3.
 
@@ -224,7 +224,7 @@ def get_config():
 
 @modelBp.get("/<string:model_id>/readme")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_readme():
     """Retrieve documentation/readme artifact for a specific model from S3.
 
@@ -257,7 +257,7 @@ def get_readme():
 @modelBp.get("/<int:model_id>/schema")
 @modelBp.get("/<uuid:model_id>/schema")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def get_schema(model_id: int | UUID):
     """Retrieve the label schema definition associated with a specific model.
 
@@ -326,8 +326,8 @@ def get_schema(model_id: int | UUID):
 
 @modelBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create(body: CreateModelReq):
     """Create a new model record in the database.
 
@@ -364,7 +364,7 @@ def create(body: CreateModelReq):
 
 @modelBp.post("/<string:model_id>/train")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def create_train_json(model_id: str):
     """Upload or initialize training dataset JSON on S3 for a model.
 
@@ -397,7 +397,7 @@ def create_train_json(model_id: str):
 
 @modelBp.post("/<string:model_id>/val")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def create_val_json(model_id: str):
     """Upload or initialize validation dataset JSON on S3 for a model.
 
@@ -430,7 +430,7 @@ def create_val_json(model_id: str):
 
 @modelBp.post("/<string:model_id>/weights")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def create_weights(model_id: str):
     """Upload model weights file to S3.
 
@@ -463,6 +463,7 @@ def create_weights(model_id: str):
 
 @modelBp.post("/<string:model_id>/config")
 @login_required
+@path_permission_required(Model, "model_id", "access")
 def create_config(model_id: str):
     """Upload model architecture config to S3.
 
@@ -495,7 +496,7 @@ def create_config(model_id: str):
 
 @modelBp.post("/<string:model_id>/readme")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def create_readme(model_id: str):
     """Upload documentation/readme for a model to S3.
 
@@ -529,7 +530,7 @@ def create_readme(model_id: str):
 
 @modelBp.put("/<string:model_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def replace(model_id: str):
     """Replace complete model artifacts and definition.
 
@@ -562,7 +563,7 @@ def replace(model_id: str):
 
 @modelBp.put("/<string:model_id>/train")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def replace_train_json(model_id: str):
     """Replace the train.json file on S3 under the model's base key.
 
@@ -595,7 +596,7 @@ def replace_train_json(model_id: str):
 
 @modelBp.put("/<string:model_id>/val")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def replace_val_json(model_id: str):
     """Replace the val.json file on S3 under the model's base key.
 
@@ -628,7 +629,7 @@ def replace_val_json(model_id: str):
 
 @modelBp.post("/<string:model_id>/weights")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def replace_weights(model_id: str):
     """Replace weights artifact on S3.
 
@@ -661,7 +662,7 @@ def replace_weights(model_id: str):
 
 @modelBp.post("/<string:model_id>/config")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def replace_config(model_id: str):
     """Replace configuration artifact on S3.
 
@@ -694,7 +695,7 @@ def replace_config(model_id: str):
 
 @modelBp.post("/<string:model_id>/readme")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def replace_readme(model_id: str):
     """Replace documentation/readme artifact on S3.
 
@@ -729,7 +730,7 @@ def replace_readme(model_id: str):
 @modelBp.patch("/<int:model_id>")
 @modelBp.patch("/<uuid:model_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 @validate()
 def update(body: UpdateModelReq, model_id: int | UUID):
     """Update model metadata in the database.
@@ -781,7 +782,7 @@ def update(body: UpdateModelReq, model_id: int | UUID):
 @modelBp.delete("/<int:model_id>")
 @modelBp.delete("/<uuid:model_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(Model, "model_id", "access")
 def delete_model(model_id: int | UUID):
     """Delete a model by its integer ID or UUID.
 

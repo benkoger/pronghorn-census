@@ -6,7 +6,7 @@ from flask import Blueprint
 from flask_login import login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.project_management import CreateHerdUnitReq
 from database.object_models.project_management.herd_units import HerdUnit
@@ -24,7 +24,7 @@ herdunitBp = Blueprint("herd_units", __name__, url_prefix="/api/v1/herd-units")
 @herdunitBp.get("/<int:herd_unit_id>")
 @herdunitBp.get("/<uuid:herd_unit_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(HerdUnit, "herd_unit_id", "access")
 def get_by_id(herd_unit_id: int | UUID):
     """Request a herd unit object from the database using its integer PK or UUID.
 
@@ -68,7 +68,7 @@ def get_by_id(herd_unit_id: int | UUID):
 @herdunitBp.get("/<int:herd_unit_id>/surveys")
 @herdunitBp.get("/<uuid:herd_unit_id>/surveys")
 @login_required
-@permission_required("access")
+@path_permission_required(HerdUnit, "herd_unit_id", "access")
 def get_surveys(herd_unit_id: int | UUID):
     """Retrieve all surveys associated with a herd unit.
 
@@ -122,8 +122,8 @@ def get_surveys(herd_unit_id: int | UUID):
 
 @herdunitBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create(body: CreateHerdUnitReq):
     """Create a new herd unit object.
 
@@ -162,7 +162,7 @@ def create(body: CreateHerdUnitReq):
 @herdunitBp.delete("/<int:herd_unit_id>")
 @herdunitBp.delete("/<uuid:herd_unit_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(HerdUnit, "herd_unit_id", "access")
 def delete(herd_unit_id: int | UUID):
     """Delete a herd unit by its integer ID or UUID.
 

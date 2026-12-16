@@ -7,7 +7,7 @@ from flask import Blueprint
 from flask_login import current_user, login_required
 from flask_pydantic import validate
 
-from app.decorators import permission_required
+from app.decorators import body_permission_required, path_permission_required
 from app.extensions import base
 from database.object_models.base import Keyring
 from database.object_models.core.am_units import (
@@ -26,7 +26,7 @@ amUnitBp = Blueprint("am_units", __name__, url_prefix="/api/v1/am-units")
 @amUnitBp.get("/<int:am_unit_id>")
 @amUnitBp.get("/<uuid:am_unit_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(AmUnit, "am_unit_id", "access")
 def get_by_id(am_unit_id: int | UUID):
     """Retrieve an AM unit by its integer ID or UUID.
 
@@ -70,8 +70,8 @@ def get_by_id(am_unit_id: int | UUID):
 
 @amUnitBp.post("")
 @login_required
-@permission_required("access")
 @validate()
+@body_permission_required("access")
 def create(body: CreateAmUnitReq):
     """Create a new AM unit record.
 
@@ -112,7 +112,7 @@ def create(body: CreateAmUnitReq):
 @amUnitBp.patch("/<int:am_unit_id>")
 @amUnitBp.patch("/<uuid:am_unit_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(AmUnit, "am_unit_id", "access")
 @validate()
 def update(body: UpdateAmUnitReq, am_unit_id: int | UUID):
     """Update an AM unit by integer ID or UUID.
@@ -164,7 +164,7 @@ def update(body: UpdateAmUnitReq, am_unit_id: int | UUID):
 @amUnitBp.delete("/<int:am_unit_id>")
 @amUnitBp.delete("/<uuid:am_unit_id>")
 @login_required
-@permission_required("access")
+@path_permission_required(AmUnit, "am_unit_id", "access")
 def delete(am_unit_id: int | UUID):
     """Delete an AM unit by integer ID or UUID.
 
