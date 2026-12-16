@@ -253,11 +253,11 @@ class TestImageMetadata(APITester):
     def test_delete_image_metadata_non_existent_idempotent(
         self, auth_client: FlaskClient
     ) -> None:
-        """Verify deleting non-existent metadata IDs succeeds idempotently with 204.
+        """Verify deleting non-existent metadata IDs returns 404.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
-        assert auth_client.delete(f"{METADATA_URL}/{uuid4()}").status_code == 204
-        assert auth_client.delete(f"{METADATA_URL}/999999999").status_code == 204
+        assert auth_client.delete(f"{METADATA_URL}/{uuid4()}").status_code == 404
+        assert auth_client.delete(f"{METADATA_URL}/999999999").status_code == 404
 
