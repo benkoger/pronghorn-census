@@ -389,11 +389,11 @@ class TestProjects(APITester):
     def test_delete_project_non_existent_idempotent(
         self, auth_client: FlaskClient
     ) -> None:
-        """Verify deleting a non-existent project succeeds idempotently with 204.
+        """Verify deleting a non-existent project returns 404.
 
         Args:
             auth_client (FlaskClient): Authenticated test client fixture.
         """
         response = auth_client.delete(f"{PROJECTS_URL}/{uuid4()}")
-        assert response.status_code == 204
+        assert response.status_code == 404
 
